@@ -4,6 +4,8 @@ Tasklace lets several people edit the same plan at the same time. On one network
 
 People only type the address of the relay once, for example `wss://tasklace.my-school.example`. After that, they share a plan by sending a link, and whoever receives the link joins without setting anything up.
 
+This guide also comes as a PDF to print or hand on, `Tasklace-<version>-relay-guide.pdf`, with each [release of Tasklace](https://github.com/GFayrr/tasklace/releases) from 0.5.0 on.
+
 ## What the relay sees, and what it does not
 
 Every change is encrypted and signed in Tasklace before it leaves the computer. The key is in the link, after the `#`, and never reaches any server.
@@ -132,9 +134,11 @@ On a server that already runs Apache or nginx, or that should run nothing else t
 
    `journalctl -u tasklace-relay` shows its messages.
 
-4. Pass the connections on to the relay, with one of the three ways below.
+4. Pass the connections on to the relay, in one of the three ways below, then check it as [Check the relay](#check-the-relay) says.
 
-**Behind Apache** (2.4.47 or later, which passes WebSocket connections on). Turn on the modules it needs, then save the site below as `/etc/apache2/sites-available/tasklace-relay.conf`:
+### Behind Apache
+
+Apache 2.4.47 or later passes WebSocket connections on. Turn on the modules it needs, then save the site below as `/etc/apache2/sites-available/tasklace-relay.conf`:
 
 ```sh
 sudo a2enmod proxy proxy_http ssl
@@ -162,7 +166,9 @@ sudo systemctl reload apache2
 
 On Debian and Ubuntu, Apache writes every connection to a site without a log of its own in `other_vhosts_access.log`; `sudo a2disconf other-vhosts-access-log` stops it.
 
-**Behind nginx.** Save the site below as `/etc/nginx/sites-available/tasklace-relay`. Its line `access_log off;` keeps nginx from writing the address of each connection:
+### Behind nginx
+
+Save the site below as `/etc/nginx/sites-available/tasklace-relay`. Its line `access_log off;` keeps nginx from writing the address of each connection:
 
 ```nginx
 server {
@@ -196,7 +202,9 @@ sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-**Alone, without a web server** (systemd 248 or later: Debian 12, Ubuntu 22.04 or later). The relay then listens on the port 443 itself and serves the certificate, which `systemd` hands it when it starts, so that the relay never needs the right to read the private key. In the service, replace the line `Environment=NODE_ENV=production RELAY_HOST=127.0.0.1 RELAY_PORT=8080 RELAY_TRUST_PROXY=1` and the line `CapabilityBoundingSet=` with:
+### Alone, without a web server
+
+This way needs systemd 248 or later: Debian 12, Ubuntu 22.04 or later. The relay then listens on the port 443 itself and serves the certificate, which `systemd` hands it when it starts, so that the relay never needs the right to read the private key. In the service, replace the line `Environment=NODE_ENV=production RELAY_HOST=127.0.0.1 RELAY_PORT=8080 RELAY_TRUST_PROXY=1` and the line `CapabilityBoundingSet=` with:
 
 ```ini
 Environment=NODE_ENV=production RELAY_HOST=0.0.0.0 RELAY_PORT=443
@@ -209,7 +217,9 @@ CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 
 Then run `sudo systemctl daemon-reload` and `sudo systemctl restart tasklace-relay`. The only right the relay gets is to listen on a port below 1024. Set `RELAY_TRUST_PROXY=1` only when Apache or nginx is in front of the relay; otherwise anyone could choose the address the limits count them under.
 
-5. Check from another computer with `curl -I https://tasklace.my-school.example`, which gives the status `426`, and give people the address `wss://tasklace.my-school.example`.
+### Check the relay
+
+Check from another computer with `curl -I https://tasklace.my-school.example`, which gives the status `426`, and give people the address `wss://tasklace.my-school.example`.
 
 When `certbot` renews the certificate, the program that serves it must read it again. Save this file as `/etc/letsencrypt/renewal-hooks/deploy/tasklace-relay`, with `systemctl reload nginx` instead behind nginx, or `systemctl restart tasklace-relay` for the relay alone, and make it executable with `sudo chmod +x`:
 
@@ -253,7 +263,7 @@ Without Docker, add each setting to an `Environment=` line of the service, for e
 
 ## Look after the relay
 
-- **Updates.** Each version of Tasklace fixes the exact versions of the images it uses. The relay and the application must be of the same version: `git pull` gets the latest files, and `git checkout` followed by the version people use, such as `git checkout v0.1.0`, gets that one. To update, get the new files and build again:
+- **Updates.** Each version of Tasklace fixes the exact versions of the images it uses. The relay and the application must be of the same version: `git pull` gets the latest files, and `git checkout` followed by the version people use, such as `git checkout v0.5.0`, gets that one. To update, get the new files and build again:
 
   ```sh
   git pull
@@ -345,4 +355,5 @@ Start Tasklace from a terminal where the environment variable `NODE_EXTRA_CA_CER
 | This plan was given new links                             | Someone with the link to edit chose **Make new links**                                                        | Ask the owner of the plan for the new links                                                                    |
 | This plan is not on the relay                             | The plan was given new links, nobody opened it for `RELAY_ROOM_EXPIRY_DAYS` days, or the relay lost its plans | Ask who sent the link for the new links, or forget the plan in **Share** and share it again                    |
 | The relay … uses another version of Tasklace              | The relay and the application are of different versions                                                       | Update the relay and Tasklace to the same version                                                              |
+| This plan comes from a newer version of Tasklace          | Someone in the plan uses a newer version of Tasklace                                                          | Update Tasklace on every computer to the same version as the relay                                             |
 | The relay … sent something Tasklace could not read        | The relay is of another version, or something between Tasklace and the relay changed the data                 | Update the relay and Tasklace to the same version, and check the web server in front of the relay              |
