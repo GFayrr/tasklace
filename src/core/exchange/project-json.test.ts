@@ -319,7 +319,7 @@ describe('importProjectJson: version 1 documents of an unexpected shape', () => 
     const content = sampleDocument()['project'] as Data;
     const tasks = content['tasks'] as Data[];
     const withProto = JSON.parse(
-      JSON.stringify({ ...tasks[1] }).replace('{', '{"__proto__":{"polluted":true},'),
+      JSON.stringify({ ['__proto__']: { polluted: true }, ...tasks[1] }),
     ) as unknown;
     expect([
       issuesOfVersion1({ ...content, tasks: [null, 3] }),
