@@ -87,6 +87,7 @@ describe('releaseNotes', () => {
         '- `Tasklace-0.1.0-x86_64.rpm` installs Tasklace on Fedora and openSUSE; it is not signed, so on openSUSE `zypper` installs it with `--allow-unsigned-rpm`.',
         '- `Tasklace-0.1.0-portable.exe` runs on Windows with a double-click, with nothing to install.',
         '- `Tasklace-0.1.0-setup.exe` installs Tasklace on Windows for your account, without administrator rights.',
+        '- `Tasklace-0.1.0-relay-guide.pdf` is the guide to setting up a relay, to print or hand on to an IT department.',
         '- `SHA256SUMS.txt` gives the fingerprint of each file, to check with `sha256sum --check --ignore-missing SHA256SUMS.txt` on Linux or to compare with `Get-FileHash <file> -Algorithm SHA256` on Windows.',
         '',
         'The Windows files are not signed: Windows warns before running them, and does not run them at all while Smart App Control is on. The [code signing policy](https://github.com/GFayrr/tasklace#code-signing-policy) tells why and what comes next.',
@@ -146,13 +147,14 @@ describe('checkRelease', () => {
   const built = [
     'Tasklace-0.1.0-amd64.deb',
     'Tasklace-0.1.0-portable.exe',
+    'Tasklace-0.1.0-relay-guide.pdf',
     'Tasklace-0.1.0-setup.exe',
     'Tasklace-0.1.0-x86_64.rpm',
     'win-unpacked',
     'linux-unpacked',
   ];
 
-  it('gives the version, its kind, its notes and exactly its two packages and two executables', () => {
+  it('gives the version, its kind, its notes and exactly its two packages, two executables and printed relay guide', () => {
     expect(checkRelease('v0.1.0', '0.1.0', CHANGELOG, built)).toEqual({
       version: '0.1.0',
       preRelease: true,
@@ -163,6 +165,7 @@ describe('checkRelease', () => {
       files: [
         'Tasklace-0.1.0-amd64.deb',
         'Tasklace-0.1.0-portable.exe',
+        'Tasklace-0.1.0-relay-guide.pdf',
         'Tasklace-0.1.0-setup.exe',
         'Tasklace-0.1.0-x86_64.rpm',
       ],
@@ -186,12 +189,13 @@ describe('checkRelease', () => {
       checkRelease('v0.1.0', '0.1.0', CHANGELOG, [
         'Tasklace-0.0.9-setup.exe',
         'Tasklace-0.1.0-amd64.deb',
+        'Tasklace-0.1.0-relay-guide.pdf',
         'Tasklace-0.1.0-setup.exe',
         'Tasklace-0.1.0-x86_64.rpm',
       ]),
     ).toThrow('The release needs Tasklace-0.1.0-portable.exe, which the build did not make.');
     expect(() => checkRelease('v0.1.0', '0.1.0', CHANGELOG, [])).toThrow(
-      'The release needs Tasklace-0.1.0-amd64.deb, Tasklace-0.1.0-portable.exe, Tasklace-0.1.0-setup.exe, Tasklace-0.1.0-x86_64.rpm, which the build did not make.',
+      'The release needs Tasklace-0.1.0-amd64.deb, Tasklace-0.1.0-portable.exe, Tasklace-0.1.0-relay-guide.pdf, Tasklace-0.1.0-setup.exe, Tasklace-0.1.0-x86_64.rpm, which the build did not make.',
     );
   });
 });
