@@ -1,6 +1,6 @@
 # Roadmap
 
-_Last updated: 2026-11-25_
+_Last updated: 2026-11-28_
 
 This roadmap shows where Tasklace is heading: what is done, what comes next and what may come later. It states intent, not commitments, and gives no dates: Tasklace is a non-commercial project built in the open, and each step is finished only when it is reviewed and fully tested.
 
@@ -21,12 +21,11 @@ Version 1 is the first stable release: steps 1 to 10 below and the list in [Befo
 | 9    | Distribution                                         | Done   |
 | 10   | Linux package                                        | Done   |
 
-Once a step is done, only its status is kept here; its pull requests tell the rest. Version 0.4.0 is out as a preview for Linux, as `.deb` and `.rpm` packages, and for Windows, with the Windows files not signed.
+Once a step is done, only its status is kept here; its pull requests tell the rest. Version 0.4.0 is out as a preview for Linux, as `.deb` and `.rpm` packages, and for Windows, with the Windows files not signed. The `.tasklace` file format is now final: every file written by any version opens in later versions, as [its description](file-format.md) explains.
 
 ## Before version 1.0
 
 - The relay guide also as a PDF, easier to hand to an IT department.
-- The `.tasklace` file format made final, so that every file written by version 1 opens in later versions.
 
 ## Later
 
