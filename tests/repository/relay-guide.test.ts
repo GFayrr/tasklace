@@ -19,9 +19,15 @@ const ENTITIES: Readonly<Record<string, string>> = {
 };
 const ENTITY = /&(?:lt|gt|quot|amp);/g;
 
-/** Gives the text the HTML of the printed guide shows, without its tags. */
+/** Gives the text the HTML of the printed guide shows, its tags removed again until none is left. */
 function textOf(html: string): string {
-  return html.replace(TAG, '').replace(ENTITY, (entity) => ENTITIES[entity] ?? entity);
+  let previous = '';
+  let stripped = html;
+  while (stripped !== previous) {
+    previous = stripped;
+    stripped = stripped.replace(TAG, '');
+  }
+  return stripped.replace(ENTITY, (entity) => ENTITIES[entity] ?? entity);
 }
 
 describe('the relay guide', () => {
