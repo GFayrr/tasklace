@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-29
+
+The final file format, and the relay guide as a PDF, as a preview, with the Windows files still not signed.
+
 ### Added
 
 - The guide to setting up a relay, as a PDF attached to each release, to print or hand on to an IT department.
@@ -73,7 +77,8 @@ The first public version: a preview for Windows, not signed yet.
 - Tasklace settings for this computer, with the version in use and a check for new versions at most once a day, at launch, that can be turned off; Tasklace never updates itself.
 - On Windows, `.tasklace` files and Tasklace links open with Tasklace once the person agrees: the installer asks on its own page, before installing, and the first launch asks when no installer did; the uninstaller removes what it set up and keeps the plans, and a link opens the Join window filled in, never joining on its own.
 
-[Unreleased]: https://github.com/GFayrr/tasklace/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/GFayrr/tasklace/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/GFayrr/tasklace/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/GFayrr/tasklace/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/GFayrr/tasklace/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/GFayrr/tasklace/compare/v0.1.0...v0.2.0
