@@ -43,6 +43,7 @@ export default defineConfig({
         'relay/src/main.ts',
         'scripts/**/*.test.ts',
         'scripts/make-icons.ts',
+        'scripts/write-guide-pdf.ts',
         'scripts/write-third-party-notices.ts',
         'scripts/write-release-files.ts',
         'relay/src/testing/**',

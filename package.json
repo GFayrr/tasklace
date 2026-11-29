@@ -23,6 +23,7 @@
     "bench:growth": "vitest run --config vitest.growth.config.ts",
     "test:e2e": "electron-vite build && playwright test",
     "icons": "electron scripts/make-icons.ts",
+    "guide:pdf": "electron scripts/write-guide-pdf.ts",
     "pdf:compare": "electron-vite build && playwright test --config playwright.pdf-compare.config.ts",
     "test:packaged": "playwright test --config playwright.packaged.config.ts",
     "dist": "electron-vite build && node scripts/write-third-party-notices.ts && electron-builder --win --publish never",

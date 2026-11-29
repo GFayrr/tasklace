@@ -19,16 +19,45 @@ const HEX_RADIX = 16;
 
 /** Reads back the title of a PDF printed by Chromium and every text its pages show, one per text block, in drawing order. */
 export function readPdfTexts(pdf: Buffer): PdfTexts {
-  const objects = objectsOf(pdf.toString('latin1'));
+  const text = pdf.toString('latin1');
+  const objects = objectsOf(text);
+  const fonts = fontsOf(text, objects);
+  const texts = [...objects.values()].flatMap((body) => textsOf(contentOf(body), fonts));
+  return { title: titleOf(text), texts };
+}
+
+/** Reads back the texts the content stream of each given object shows, one list per object, in drawing order. */
+export function readContentTexts(pdf: Buffer, contents: readonly number[]): string[][] {
+  const text = pdf.toString('latin1');
+  const objects = objectsOf(text);
+  const fonts = fontsOf(text, objects);
+  return contents.map((object) => {
+    const body = objects.get(String(object));
+    if (body === undefined) {
+      throw new Error(`The PDF has no object ${String(object)}.`);
+    }
+    return textsOf(contentOf(body), fonts);
+  });
+}
+
+/** Maps the name of each font a page uses to the characters of its glyph codes. */
+function fontsOf(
+  pdf: string,
+  objects: Map<string, string>,
+): ReadonlyMap<string, ReadonlyMap<number, string>> {
   const fonts = new Map<string, ReadonlyMap<number, string>>();
-  for (const [, resource = '', object = ''] of pdf.toString('latin1').matchAll(FONT_RESOURCE)) {
+  for (const [, resource = '', object = ''] of pdf.matchAll(FONT_RESOURCE)) {
     fonts.set(resource, unicodeOf(objects, object));
   }
-  const texts = [...objects.values()]
-    .map((body) => contentOf(body))
-    .flatMap((content) => [...content.matchAll(TEXT_BLOCK)].map(([, block = '']) => block))
-    .map((block) => textOf(block, fonts));
-  return { title: titleOf(pdf.toString('latin1')), texts };
+  return fonts;
+}
+
+/** Reads the text of each text block of a content stream, in drawing order. */
+function textsOf(
+  content: string,
+  fonts: ReadonlyMap<string, ReadonlyMap<number, string>>,
+): string[] {
+  return [...content.matchAll(TEXT_BLOCK)].map(([, block = '']) => textOf(block, fonts));
 }
 
 /** Returns the bodies of the objects of a PDF by number. */

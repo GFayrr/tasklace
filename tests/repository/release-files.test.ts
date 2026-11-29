@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { pngSize, readIco } from '../../scripts/ico-file.ts';
-import { checkRelease } from '../../scripts/release-files.ts';
+import { checkRelease, relayGuideName } from '../../scripts/release-files.ts';
 import { APPLICATION_USER_MODEL_ID } from '../../src/main/platform/application-identity';
 
 const ICON_SIZES = [16, 20, 24, 32, 40, 48, 64, 256];
@@ -21,10 +21,10 @@ function packageFile(): PackageFile {
   return JSON.parse(readFileSync('package.json', 'utf8')) as PackageFile;
 }
 
-/** Gives the names electron-builder gives the built files of a version. */
+/** Gives the names of the built files of a version: those electron-builder gives, and the printed relay guide. */
 function builtNames(version: string): readonly string[] {
   const settings = readFileSync('electron-builder.yml', 'utf8');
-  return [...settings.matchAll(/artifactName: (\S+)/g)].map((match) => {
+  const packages = [...settings.matchAll(/artifactName: (\S+)/g)].map((match) => {
     const name = String(match[1]);
     const extension = Object.entries(ARTIFACT_EXTENSIONS).find(([kind]) =>
       name.includes(`-${kind}.`),
@@ -34,6 +34,7 @@ function builtNames(version: string): readonly string[] {
     }
     return name.replace('${version}', version).replace('${ext}', extension);
   });
+  return [...packages, relayGuideName(version)];
 }
 
 /** Gives the text of each job of the release workflow, by name. */

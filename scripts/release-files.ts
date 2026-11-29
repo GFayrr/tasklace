@@ -12,6 +12,7 @@ const SIGNATURE_NOTE = [
   '- `Tasklace-{version}-x86_64.rpm` installs Tasklace on Fedora and openSUSE; it is not signed, so on openSUSE `zypper` installs it with `--allow-unsigned-rpm`.',
   '- `Tasklace-{version}-portable.exe` runs on Windows with a double-click, with nothing to install.',
   '- `Tasklace-{version}-setup.exe` installs Tasklace on Windows for your account, without administrator rights.',
+  '- `Tasklace-{version}-relay-guide.pdf` is the guide to setting up a relay, to print or hand on to an IT department.',
   '- `SHA256SUMS.txt` gives the fingerprint of each file, to check with `sha256sum --check --ignore-missing SHA256SUMS.txt` on Linux or to compare with `Get-FileHash <file> -Algorithm SHA256` on Windows.',
   '',
   'The Windows files are not signed: Windows warns before running them, and does not run them at all while Smart App Control is on. The [code signing policy](https://github.com/GFayrr/tasklace#code-signing-policy) tells why and what comes next.',
@@ -68,7 +69,12 @@ export interface ReleaseFiles {
   readonly files: readonly string[];
 }
 
-/** Checks what a release needs before it is prepared: a tag naming the version of the application, its part of the changelog, and among the built files exactly the four it publishes with their fingerprints. */
+/** Gives the name of the printed relay guide of a version, as the release publishes it. */
+export function relayGuideName(version: string): string {
+  return `Tasklace-${version}-relay-guide.pdf`;
+}
+
+/** Checks what a release needs before it is prepared: a tag naming the version of the application, its part of the changelog, and among the built files exactly the five it publishes with their fingerprints. */
 export function checkRelease(
   tag: string,
   packageVersion: unknown,
@@ -92,6 +98,7 @@ export function checkRelease(
   const files = [
     `Tasklace-${version}-amd64.deb`,
     `Tasklace-${version}-portable.exe`,
+    relayGuideName(version),
     `Tasklace-${version}-setup.exe`,
     `Tasklace-${version}-x86_64.rpm`,
   ];

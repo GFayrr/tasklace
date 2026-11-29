@@ -31,12 +31,18 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - name: Install the tool that builds the RPM package
+      - name: Install the tool that builds the RPM package and the font of the commands of the relay guide
         run: |
           sudo apt-get update
-          sudo apt-get install --yes rpm
+          sudo apt-get install --yes rpm fonts-dejavu-core
       - name: Build the packages
         run: npm run dist:linux
+      - name: Print the relay guide as a PDF with Electron, fetched first, the sandbox of Chromium kept on through its setuid helper
+        run: |
+          npx --no install-electron
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+          xvfb-run --auto-servernum npm run guide:pdf
       - name: Install the RPM package on Fedora, test it as a person, upgrade it and uninstall it
         run: scripts/test-rpm-package.sh
       - name: Install the .deb package as a person would
@@ -55,6 +61,7 @@ jobs:
           path: |
             dist/Tasklace-*-amd64.deb
             dist/Tasklace-*-x86_64.rpm
+            dist/Tasklace-*-relay-guide.pdf
           if-no-files-found: error
           retention-days: 7
 
@@ -125,6 +132,7 @@ jobs:
             dist/Tasklace-*-portable.exe
             dist/Tasklace-*-setup.exe
             dist/Tasklace-*-x86_64.rpm
+            dist/Tasklace-*-relay-guide.pdf
             dist/SHA256SUMS.txt
             dist/release-notes.md
           if-no-files-found: error
@@ -151,4 +159,5 @@ jobs:
           if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); fi
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
             release/Tasklace-*-amd64.deb release/Tasklace-*-x86_64.rpm \
-            release/Tasklace-*-portable.exe release/Tasklace-*-setup.exe release/SHA256SUMS.txt
+            release/Tasklace-*-portable.exe release/Tasklace-*-setup.exe \
+            release/Tasklace-*-relay-guide.pdf release/SHA256SUMS.txt

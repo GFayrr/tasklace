@@ -10,6 +10,7 @@ const VERSION = '0.2.0';
 const FILES = [
   `Tasklace-${VERSION}-amd64.deb`,
   `Tasklace-${VERSION}-portable.exe`,
+  `Tasklace-${VERSION}-relay-guide.pdf`,
   `Tasklace-${VERSION}-setup.exe`,
   `Tasklace-${VERSION}-x86_64.rpm`,
 ];
