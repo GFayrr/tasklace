@@ -1,5 +1,5 @@
 import { readContentTexts } from '../tests/e2e/pdf-texts.ts';
-import { guideBody, WRAP_MARK, type GuideHeading } from './guide-markdown.ts';
+import { guideBody, WRAP_MARK, type PartHeading } from './guide-markdown.ts';
 import { CONTENTS_TITLE, footerTitle, pageOf, pageReferences, shownDate } from './guide-page.ts';
 
 export interface OutlineEntry {
@@ -174,7 +174,7 @@ export function titleOf(body: string): string {
 
 /** Gives the page of each part of the guide from the outline, which must hold the contents and then every heading, in order. */
 export function pagesOfHeadings(
-  headings: readonly GuideHeading[],
+  headings: readonly PartHeading[],
   printed: PrintedGuide,
 ): ReadonlyMap<string, number> {
   const expected = [CONTENTS_TITLE, ...headings.map(({ text }) => text)];
@@ -199,7 +199,7 @@ function entryAt(outline: readonly OutlineEntry[], index: number): OutlineEntry 
 /** Prints the guide a first time to find the page of each part, then again with those pages, refusing a second print that moved a part to another page. */
 export async function printWithPages(
   printWith: PrintWith,
-  headings: readonly GuideHeading[],
+  headings: readonly PartHeading[],
 ): Promise<Buffer> {
   const pages = pagesOfHeadings(headings, readPrintedGuide(await printWith(null)));
   const pdf = await printWith(pages);
@@ -286,7 +286,7 @@ function footerProblems(printed: PrintedGuide, version: string): string[] {
 /** Lists the parts the contents page does not show followed by their page, in order. */
 function contentsProblems(
   printed: PrintedGuide,
-  headings: readonly GuideHeading[],
+  headings: readonly PartHeading[],
   pages: ReadonlyMap<string, number>,
 ): string[] {
   const contentsPage = entryAt(printed.outline, 0).page;

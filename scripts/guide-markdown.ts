@@ -4,10 +4,14 @@ export interface GuideHeading {
   readonly text: string;
 }
 
+export interface PartHeading extends GuideHeading {
+  readonly level: 2 | 3;
+}
+
 export interface GuideBody {
   readonly title: string;
   readonly html: string;
-  readonly headings: readonly GuideHeading[];
+  readonly headings: readonly PartHeading[];
 }
 
 export type PageOf = (anchor: string) => string;
@@ -50,7 +54,7 @@ interface Reading {
   readonly pageOf: PageOf;
 }
 
-interface Read {
+interface Converted {
   readonly html: string;
   readonly next: number;
 }
@@ -69,11 +73,12 @@ export function guideBody(markdown: string, pageOf: PageOf): GuideBody {
     reading,
   );
   const [title, ...others] = reading.headings;
-  if (title?.level !== 1 || others.some(({ level }) => level === 1)) {
+  const parts = others.flatMap(({ level, id, text }) => (level === 1 ? [] : [{ level, id, text }]));
+  if (title?.level !== 1 || parts.length !== others.length) {
     throw new UnsupportedMarkdown('The guide must open with its one title, written “# …”.');
   }
   checkAnchors(reading);
-  return { title: title.text, html, headings: others };
+  return { title: title.text, html, headings: parts };
 }
 
 /** Gives the identifier GitHub gives a heading, so that links written for the guide online lead to the same part. */
@@ -115,7 +120,7 @@ function blocksOf(source: Lines, depth: number, reading: Reading): string {
 }
 
 /** Reads the block that starts on a line, whatever its kind. */
-function blockAt(source: Lines, index: number, depth: number, reading: Reading): Read {
+function blockAt(source: Lines, index: number, depth: number, reading: Reading): Converted {
   const line = lineAt(source, index);
   if (FENCE.test(line)) {
     return codeAt(source, index, depth);
@@ -168,7 +173,7 @@ function headingOf(source: Lines, index: number, reading: Reading): string {
 }
 
 /** Converts a fenced block of code, wrapping each line too long for the page with a mark. */
-function codeAt(source: Lines, index: number, depth: number): Read {
+function codeAt(source: Lines, index: number, depth: number): Converted {
   const end = source.lines.findIndex((line, at) => at > index && line === '```');
   if (end === -1) {
     throw refusal(source, index, 'opens a block of code that never closes');
@@ -232,7 +237,7 @@ function cutAt(line: string, room: number): number {
 }
 
 /** Converts a table, its first row being the header. */
-function tableAt(source: Lines, index: number, reading: Reading): Read {
+function tableAt(source: Lines, index: number, reading: Reading): Converted {
   const end = nextIndexWhere(source, index, (line) => !TABLE_ROW.test(line));
   const [header, separator, ...rows] = source.lines.slice(index, end);
   if (header === undefined || separator === undefined || !TABLE_SEPARATOR.test(separator)) {
@@ -273,7 +278,7 @@ function nextIndexWhere(source: Lines, index: number, ends: (line: string) => bo
 }
 
 /** Converts a list, numbered or not, each item holding blocks indented under its mark. */
-function listAt(source: Lines, index: number, depth: number, reading: Reading): Read {
+function listAt(source: Lines, index: number, depth: number, reading: Reading): Converted {
   const ordered = ORDERED_ITEM.exec(lineAt(source, index));
   const items: string[] = [];
   let at = index;
@@ -309,7 +314,7 @@ function itemEnd(source: Lines, index: number, width: number): number {
 }
 
 /** Converts a paragraph, its lines joined, which ends at a blank line or at a line that opens another block. */
-function paragraphAt(source: Lines, index: number, reading: Reading): Read {
+function paragraphAt(source: Lines, index: number, reading: Reading): Converted {
   if (lineAt(source, index).startsWith(' ')) {
     throw refusal(source, index, 'is indented where no list holds it');
   }
@@ -338,7 +343,7 @@ function inline(text: string, source: Lines, index: number, reading: Reading): s
 }
 
 /** Converts the inline form at the start of a text. */
-function inlineAt(text: string, source: Lines, index: number, reading: Reading): Read {
+function inlineAt(text: string, source: Lines, index: number, reading: Reading): Converted {
   const plain = PLAIN.exec(text);
   if (plain !== null) {
     return { html: escapeHtml(plain[0]), next: plain[0].length };
