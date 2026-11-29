@@ -141,8 +141,9 @@ jobs:
           sudo apt-get install --yes rpm fonts-dejavu-core
       - name: Build the packages
         run: npm run dist:linux
-      - name: Print the relay guide as a PDF, the sandbox of Chromium kept on through its setuid helper
+      - name: Print the relay guide as a PDF with Electron, fetched first, the sandbox of Chromium kept on through its setuid helper
         run: |
+          npx --no install-electron
           sudo chown root:root node_modules/electron/dist/chrome-sandbox
           sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
           xvfb-run --auto-servernum npm run guide:pdf

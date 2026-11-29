@@ -1,7 +1,7 @@
-import { escapeHtml, type GuideBody } from './guide-markdown.ts';
+import { escapeHtml, guideBody, type GuideBody, type PageOf } from './guide-markdown.ts';
 
 export interface GuidePage {
-  readonly body: GuideBody;
+  readonly markdown: string;
   readonly version: string;
   readonly date: string;
   readonly icon: string;
@@ -9,12 +9,18 @@ export interface GuidePage {
 }
 
 export const UNKNOWN_PAGE = '00';
+export const CONTENTS_TITLE = 'Contents';
 const FOOTER_TITLE = 'Working remotely: setting up a relay';
 export const GUIDE_ONLINE = 'github.com/GFayrr/tasklace/blob/main/docs/working-remotely.md';
 
 const COVER_SENTENCE =
   'How a school or a company runs its own relay, so that people can share plans from anywhere: with Docker and Caddy, behind Apache or nginx, or on its own with systemd.';
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const CSS_STRING_ESCAPED = /["\\\n\r]/g;
+const HEX_RADIX = 16;
+export const A4_WIDTH_POINTS = 595.28;
+export const SIDE_MARGIN_POINTS = 56;
+export const TEXT_WIDTH_POINTS = A4_WIDTH_POINTS - 2 * SIDE_MARGIN_POINTS;
 const SHOWN_DATE = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'long',
@@ -30,11 +36,11 @@ function styleOf(version: string): string {
 @font-face { font-family: 'Jost Print'; font-weight: 600; src: url('jost-print-600.ttf') format('truetype'); }
 @page {
   size: A4;
-  margin: 56pt 56pt 64pt;
-  @bottom-left { content: "${footerTitle(version)}"; font: 400 8pt 'Jost Print'; color: #5f5b55; vertical-align: top; padding-top: 18pt; }
+  margin: 56pt ${String(SIDE_MARGIN_POINTS)}pt 64pt;
+  @bottom-left { content: "${cssString(footerTitle(version))}"; font: 400 8pt 'Jost Print'; color: #5f5b55; vertical-align: top; padding-top: 18pt; }
   @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 400 8pt 'Jost Print'; color: #5f5b55; vertical-align: top; padding-top: 18pt; }
 }
-@page :first { margin: 72pt 56pt 56pt; @bottom-left { content: none; } @bottom-right { content: none; } }
+@page :first { margin: 72pt ${String(SIDE_MARGIN_POINTS)}pt 56pt; @bottom-left { content: none; } @bottom-right { content: none; } }
 * { box-sizing: border-box; }
 html { font: 400 10pt/1.5 'Jost Print'; color: #1c1b19; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 body { margin: 0; }
@@ -67,9 +73,17 @@ td { border-bottom: 0.5pt solid #dcd8d0; padding: 3pt 4pt; vertical-align: top; 
 .contents h2 { margin-top: 0; }
 .contents a { display: flex; align-items: baseline; gap: 6pt; color: #1c1b19; margin-bottom: 5pt; }
 .contents a::after { content: ""; order: 1; flex: 1; border-bottom: 0.8pt dotted #dcd8d0; }
-.contents .number { order: 2; color: #5f5b55; font-variant-numeric: tabular-nums; }
+.contents .number { order: 2; color: #5f5b55; }
 .contents .sub { padding-left: 14pt; color: #5f5b55; }
 `;
+}
+
+/** Escapes a text for a string of CSS written between double quotes. */
+function cssString(text: string): string {
+  return text.replace(
+    CSS_STRING_ESCAPED,
+    (character) => `\\${character.charCodeAt(0).toString(HEX_RADIX)} `,
+  );
 }
 
 /** Gives the text at the foot of every page but the cover, naming the guide and the version of Tasklace it comes with. */
@@ -77,22 +91,28 @@ export function footerTitle(version: string): string {
   return `${FOOTER_TITLE} · Tasklace ${version}`;
 }
 
-/** Builds the whole printed guide: its cover, its contents with the page of each part, then its parts. */
+/** Builds the whole printed guide: its cover, its contents, then its parts, the contents and the links between parts taking their pages from the same map. */
 export function guidePageHtml(page: GuidePage): string {
+  const body = guideBody(page.markdown, pageReferences(page.pages));
   const style = styleOf(page.version);
   return [
     '<!doctype html>',
-    `<html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(page.body.title)}</title><style>${style}</style></head><body>`,
-    coverOf(page),
-    contentsOf(page),
-    page.body.html,
+    `<html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(body.title)}</title><style>${style}</style></head><body>`,
+    coverOf(page, body),
+    contentsOf(page.pages, body),
+    body.html,
     '</body></html>',
   ].join('\n');
 }
 
+/** Gives the page each link to a part shows: its page once the pages are known, a placeholder of the same width before. */
+export function pageReferences(pages: ReadonlyMap<string, number> | null): PageOf {
+  return pages === null ? () => UNKNOWN_PAGE : (id) => String(pageOf(pages, id));
+}
+
 /** Gives the cover: the icon, the title, one sentence, the version and date, and where the latest guide is. */
-function coverOf(page: GuidePage): string {
-  return `<section class="cover"><div class="top">${page.icon}<span class="kicker">Tasklace · guide for IT departments</span><span class="title">${escapeHtml(page.body.title)}</span><span class="sentence">${COVER_SENTENCE}</span></div><div class="meta"><span><strong>Tasklace ${escapeHtml(page.version)}</strong> · ${shownDate(page.date)}</span><span>The latest version of this guide: ${GUIDE_ONLINE}</span></div></section>`;
+function coverOf(page: GuidePage, body: GuideBody): string {
+  return `<section class="cover"><div class="top">${page.icon}<span class="kicker">Tasklace · guide for IT departments</span><span class="title">${escapeHtml(body.title)}</span><span class="sentence">${COVER_SENTENCE}</span></div><div class="meta"><span><strong>Tasklace ${escapeHtml(page.version)}</strong> · ${shownDate(page.date)}</span><span>The latest version of this guide: ${GUIDE_ONLINE}</span></div></section>`;
 }
 
 /** Writes a date given as year, month and day the way the cover shows it. */
@@ -101,17 +121,22 @@ export function shownDate(date: string): string {
   if (year === undefined || month === undefined || day === undefined) {
     throw new RangeError(`The date of the guide, “${date}”, is not written YYYY-MM-DD.`);
   }
-  return SHOWN_DATE.format(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  const moment = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  if (!moment.toISOString().startsWith(date)) {
+    throw new RangeError(`The date of the guide, “${date}”, is not a day of the calendar.`);
+  }
+  return SHOWN_DATE.format(moment);
 }
 
 /** Gives the contents, each part linked with its page, or a placeholder of the same width before the pages are known. */
-function contentsOf(page: GuidePage): string {
-  const lines = page.body.headings.map(({ level, id, text }) => {
-    const number = page.pages === null ? UNKNOWN_PAGE : String(pageOf(page.pages, id));
+function contentsOf(pages: ReadonlyMap<string, number> | null, body: GuideBody): string {
+  const pageOfPart = pageReferences(pages);
+  const lines = body.headings.map(({ level, id, text }) => {
+    const number = pageOfPart(id);
     const kind = level === 2 ? '' : ' class="sub"';
     return `<a href="#${id}"${kind}><span>${escapeHtml(text)}</span><span class="number">${number}</span></a>`;
   });
-  return `<nav class="contents"><h2>Contents</h2>${lines.join('')}</nav>`;
+  return `<nav class="contents"><h2>${CONTENTS_TITLE}</h2>${lines.join('')}</nav>`;
 }
 
 /** Gives the page of a part of the guide, which must be known. */

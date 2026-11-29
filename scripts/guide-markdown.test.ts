@@ -122,6 +122,20 @@ describe('the conversion of the guide', () => {
     ]);
   });
 
+  it('reads the items of a numbered list by the width of their own mark, from 9 to 10', () => {
+    expect(bodyOf('9. Ninth', '', '   text', '10. Tenth', '', '    more')).toBe(
+      '<ol start="9"><li><p>Ninth</p>\n<p>text</p></li><li><p>Tenth</p>\n<p>more</p></li></ol>',
+    );
+  });
+
+  it('refuses a line of code indented too deep to be cut within the page, naming its line', () => {
+    expect(
+      refusalOf(['# Guide', '', '```', `${' '.repeat(50)}${'x'.repeat(100)}`, '```'].join('\n')),
+    ).toBe(
+      'Line 4 of the guide has a line of code indented too deep to be cut within the width of the page.',
+    );
+  });
+
   it('keeps the page asked for each link to a part of the guide, once per link', () => {
     const asked: string[] = [];
     guideBody('# Guide\n\n## Part\n\n[a](#part) and [b](#part)', (anchor) => {
@@ -152,6 +166,9 @@ describe('the conversion of the guide', () => {
       refusalOf('# Guide\n\na ] bracket'),
       refusalOf('# Guide\n\n[plain](http://example.org)'),
       refusalOf('# Guide\n\n[mail](mailto:a@example.org)'),
+      refusalOf('# Guide\n\n## See [Part](#part)'),
+      refusalOf('# Guide\n\n## A **strong** part'),
+      refusalOf('# Guide\n\n## !!!'),
     ]).toEqual([
       'Line 3 of the guide has a heading deeper than “###”.',
       'Line 3 of the guide opens a block of code that never closes.',
@@ -165,7 +182,14 @@ describe('the conversion of the guide', () => {
       'Line 3 of the guide has text Tasklace cannot print, from “]”.',
       'Line 3 of the guide links to “http://example.org”, which is neither a part of the guide nor an https:// page.',
       'Line 3 of the guide links to “mailto:a@example.org”, which is neither a part of the guide nor an https:// page.',
+      'Line 3 of the guide has a heading with a link or strong text.',
+      'Line 3 of the guide has a heading with a link or strong text.',
+      'Line 3 of the guide has a heading with no letter or digit to name it.',
     ]);
+  });
+
+  it('names its refusals as such', () => {
+    expect(new UnsupportedMarkdown('Refused.').name).toBe('UnsupportedMarkdown');
   });
 
   it('names the line of a refusal inside a list from the start of the guide', () => {
@@ -219,10 +243,36 @@ describe('a line of code too long for the page', () => {
     ]);
   });
 
+  it('cuts a line indented by almost half the room, each cut moving on', () => {
+    const line = `${' '.repeat(40)}${'x'.repeat(60)}`;
+    expect(wrapped(line, 88)).toEqual([
+      `${' '.repeat(40)}${'x'.repeat(46)} <span class="wrap-mark">↩</span>`,
+      `${' '.repeat(42)}${'x'.repeat(14)}`,
+    ]);
+  });
+
+  it('refuses a line whose indent leaves half the room or less, which no cut would shorten', () => {
+    expect(
+      [() => wrapped(`${' '.repeat(50)}${'x'.repeat(100)}`, 88), () => wrapped('aaa', 2)].map(
+        (cut) => {
+          try {
+            return cut();
+          } catch (error) {
+            return error;
+          }
+        },
+      ),
+    ).toEqual([
+      new RangeError('A line of code indented by 52 spaces cannot be cut within 88 columns.'),
+      new RangeError('A line of code indented by 2 spaces cannot be cut within 2 columns.'),
+    ]);
+  });
+
   it('escapes the markup of each piece', () => {
-    expect(wrapped('<a> <b>', 5)).toEqual([
+    expect(wrapped('<a> <b> <c>', 8)).toEqual([
       '&lt;a&gt; <span class="wrap-mark">↩</span>',
-      '  &lt;b&gt;',
+      '  &lt;b&gt; <span class="wrap-mark">↩</span>',
+      '  &lt;c&gt;',
     ]);
   });
 });

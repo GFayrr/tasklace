@@ -23,6 +23,7 @@ const BULLET_ITEM = /^- (.*)$/;
 const TABLE_ROW = /^\|.*\|$/;
 const TABLE_SEPARATOR = /^\|(?:\s*:?-+:?\s*\|)+$/;
 const CODE_SPAN = /^`([^`]+)`/;
+const CODE_SPANS = /`[^`]+`/g;
 const STRONG = /^\*\*(.+?)\*\*/;
 const LINK = /^\[([^\]]+)\]\(([^)\s]+)\)/;
 const PLAIN = /^[^`*[\]<\\]+/;
@@ -30,11 +31,13 @@ const EXTERNAL_LINK = /^https:\/\/[^\s"<>]+$/;
 const INTERNAL_LINK = /^#([a-z0-9-]+)$/;
 const SLUG_DROPPED = /[^a-z0-9 -]/g;
 const SPACES = / /g;
-const ORDERED_MARK_WIDTH = 3;
+const ORDERED_MARK_TAIL = '. ';
 const BULLET_MARK_WIDTH = 2;
 const DEEPEST_HEADING = 3;
 const CONTINUATION_INDENT = '  ';
 const SHORTEST_WORD_BREAK = 0.5;
+const LEADING_SPACES = /^ */;
+const HEADING_LINK_OR_STRONG = /\[|\*\*/;
 
 interface Lines {
   readonly lines: readonly string[];
@@ -53,7 +56,9 @@ interface Read {
 }
 
 /** Thrown when the guide holds a form of Markdown that the PDF would lose or print wrongly. */
-export class UnsupportedMarkdown extends Error {}
+export class UnsupportedMarkdown extends Error {
+  override readonly name = 'UnsupportedMarkdown';
+}
 
 /** Converts the Markdown of the guide into the HTML of its pages, refusing any form it does not know, with each link to a part of the guide followed by its page. */
 export function guideBody(markdown: string, pageOf: PageOf): GuideBody {
@@ -148,8 +153,14 @@ function headingOf(source: Lines, index: number, reading: Reading): string {
   if (level !== 1 && level !== 2 && level !== DEEPEST_HEADING) {
     throw refusal(source, index, 'has a heading deeper than “###”');
   }
+  if (HEADING_LINK_OR_STRONG.test(text.replace(CODE_SPANS, ''))) {
+    throw refusal(source, index, 'has a heading with a link or strong text');
+  }
   const plain = text.replaceAll('`', '');
   const id = headingId(plain);
+  if (id === '') {
+    throw refusal(source, index, 'has a heading with no letter or digit to name it');
+  }
   reading.headings.push({ level, id, text: plain });
   return level === 1
     ? ''
@@ -163,17 +174,28 @@ function codeAt(source: Lines, index: number, depth: number): Read {
     throw refusal(source, index, 'opens a block of code that never closes');
   }
   const columns = CODE_COLUMNS - depth * LIST_INDENT_COLUMNS;
-  const code = source.lines
-    .slice(index + 1, end)
-    .flatMap((line) => wrapped(line, columns))
-    .join('\n');
+  const lines = source.lines.slice(index + 1, end);
+  const tooDeep = lines.findIndex((line) => !leavesRoom(line, columns));
+  if (tooDeep !== -1) {
+    throw refusal(
+      source,
+      index + 1 + tooDeep,
+      'has a line of code indented too deep to be cut within the width of the page',
+    );
+  }
+  const code = lines.flatMap((line) => wrapped(line, columns)).join('\n');
   return { html: `<pre>${code}</pre>`, next: end + 1 };
 }
 
 /** Cuts a line of code into lines of at most a number of columns, each cut line ending with the wrap mark. */
 export function wrapped(line: string, columns: number): string[] {
-  const room = columns - WRAP_MARK.length - 1;
-  const indent = `${/^ */.exec(line)?.[0] ?? ''}${CONTINUATION_INDENT}`;
+  if (!leavesRoom(line, columns)) {
+    throw new RangeError(
+      `A line of code indented by ${String(continuationOf(line).length)} spaces cannot be cut within ${String(columns)} columns.`,
+    );
+  }
+  const room = roomOf(columns);
+  const indent = continuationOf(line);
   const lines: string[] = [];
   let rest = line;
   while (rest.length > columns) {
@@ -184,6 +206,23 @@ export function wrapped(line: string, columns: number): string[] {
     rest = `${indent}${rest.slice(cut).trimStart()}`;
   }
   return [...lines, escapeHtml(rest)];
+}
+
+/** Gives the room a cut line of code has before its wrap mark. */
+function roomOf(columns: number): number {
+  return columns - WRAP_MARK.length - 1;
+}
+
+/** Gives the indent of the lines a line of code is cut into after its first: its own indent and a little more. */
+function continuationOf(line: string): string {
+  return `${LEADING_SPACES.exec(line)?.[0] ?? ''}${CONTINUATION_INDENT}`;
+}
+
+/** Tells whether a line of code can be cut within some columns: it fits, or its indent leaves more than half the room before the wrap mark, so that each cut moves on. */
+function leavesRoom(line: string, columns: number): boolean {
+  return (
+    line.length <= columns || continuationOf(line).length < roomOf(columns) * SHORTEST_WORD_BREAK
+  );
 }
 
 /** Gives where to cut a line within a room: after its last space there when it leaves at least half the room, otherwise at the room itself. */
@@ -236,10 +275,10 @@ function nextIndexWhere(source: Lines, index: number, ends: (line: string) => bo
 /** Converts a list, numbered or not, each item holding blocks indented under its mark. */
 function listAt(source: Lines, index: number, depth: number, reading: Reading): Read {
   const ordered = ORDERED_ITEM.exec(lineAt(source, index));
-  const width = ordered === null ? BULLET_MARK_WIDTH : ORDERED_MARK_WIDTH;
   const items: string[] = [];
   let at = index;
   while (at < source.lines.length && isItemOfKind(lineAt(source, at), ordered !== null)) {
+    const width = markWidth(lineAt(source, at));
     const end = itemEnd(source, at, width);
     const lines = source.lines.slice(at, end).map((line) => line.slice(width));
     items.push(
@@ -250,6 +289,12 @@ function listAt(source: Lines, index: number, depth: number, reading: Reading): 
   const tag = ordered === null ? 'ul' : 'ol';
   const start = ordered?.[1] === undefined || ordered[1] === '1' ? '' : ` start="${ordered[1]}"`;
   return { html: `<${tag}${start}>${items.join('')}</${tag}>`, next: at };
+}
+
+/** Gives the width of the mark that opens an item, its number and the dot and space after it for a numbered list. */
+function markWidth(line: string): number {
+  const number = ORDERED_ITEM.exec(line)?.[1];
+  return number === undefined ? BULLET_MARK_WIDTH : number.length + ORDERED_MARK_TAIL.length;
 }
 
 /** Tells whether a line opens an item of a list of the given kind. */
