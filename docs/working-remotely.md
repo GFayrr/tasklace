@@ -221,6 +221,8 @@ Then run `sudo systemctl daemon-reload` and `sudo systemctl restart tasklace-rel
 
 Check from another computer with `curl -I https://tasklace.my-school.example`, which gives the status `426`, and give people the address `wss://tasklace.my-school.example`.
 
+### Renew the certificate
+
 When `certbot` renews the certificate, the program that serves it must read it again. Save this file as `/etc/letsencrypt/renewal-hooks/deploy/tasklace-relay`, with `systemctl reload nginx` instead behind nginx, or `systemctl restart tasklace-relay` for the relay alone, and make it executable with `sudo chmod +x`:
 
 ```sh
@@ -355,5 +357,5 @@ Start Tasklace from a terminal where the environment variable `NODE_EXTRA_CA_CER
 | This plan was given new links                             | Someone with the link to edit chose **Make new links**                                                        | Ask the owner of the plan for the new links                                                                    |
 | This plan is not on the relay                             | The plan was given new links, nobody opened it for `RELAY_ROOM_EXPIRY_DAYS` days, or the relay lost its plans | Ask who sent the link for the new links, or forget the plan in **Share** and share it again                    |
 | The relay … uses another version of Tasklace              | The relay and the application are of different versions                                                       | Update the relay and Tasklace to the same version                                                              |
-| This plan comes from a newer version of Tasklace          | Someone in the plan uses a newer version of Tasklace                                                          | Update Tasklace on every computer to the same version as the relay                                             |
+| This plan comes from a newer version of Tasklace          | Someone in the plan uses a newer version of Tasklace                                                          | Update Tasklace on this computer to the newest version used in the plan, and the relay to that same version    |
 | The relay … sent something Tasklace could not read        | The relay is of another version, or something between Tasklace and the relay changed the data                 | Update the relay and Tasklace to the same version, and check the web server in front of the relay              |

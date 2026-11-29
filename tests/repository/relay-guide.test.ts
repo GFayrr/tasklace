@@ -41,6 +41,7 @@ describe('the relay guide', () => {
         '### Behind nginx',
         '### Alone, without a web server',
         '### Check the relay',
+        '### Renew the certificate',
         '## Settings',
         '## Look after the relay',
         '## Remove the relay',

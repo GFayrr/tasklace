@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- The guide to setting up a relay, as a PDF attached to each release, to print or hand on to an IT department.
+- A description of the `.tasklace` file and of the JSON export, in `docs/file-format.md`.
+
+### Changed
+
+- The `.tasklace` format is final: every file written by any version of Tasklace, from the preview 0.1 on, opens in every later version. A plan now carries the version of its format, and a file, a shared plan or a change that comes from a newer version of Tasklace is refused with a message asking to update Tasklace, instead of being taken as damaged.
+- The JSON export is version 2 and writes every field, `null` included. Exports of the previews 0.1 to 0.4 are still imported.
+- The previews 0.1 to 0.4 do not open a plan created by this version, cannot join a plan it shares on a local network, and cannot join a plan it creates through a relay.
+
 ## [0.4.0] - 2026-11-25
 
 Much faster work on very large plans, as a preview, with the Windows files still not signed.

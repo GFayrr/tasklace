@@ -151,7 +151,7 @@ function refusal(source: Lines, index: number, what: string): UnsupportedMarkdow
   return new UnsupportedMarkdown(`Line ${String(source.firstLine + index)} of the guide ${what}.`);
 }
 
-/** Converts a heading of level 1 to 3, noting it for the contents and the links. */
+/** Converts a heading of level 1 to 3 made of plain text and code, noting it for the contents and the links. */
 function headingOf(source: Lines, index: number, reading: Reading): string {
   const [, marks = '', text = ''] = HEADING.exec(lineAt(source, index)) ?? [];
   const level = marks.length;
@@ -172,7 +172,7 @@ function headingOf(source: Lines, index: number, reading: Reading): string {
     : `<h${String(level)} id="${id}">${inline(text, source, index, reading)}</h${String(level)}>`;
 }
 
-/** Converts a fenced block of code, wrapping each line too long for the page with a mark. */
+/** Converts a fenced block of code, wrapping each line too long for the page with a mark and refusing a line indented too deep to be cut. */
 function codeAt(source: Lines, index: number, depth: number): Converted {
   const end = source.lines.findIndex((line, at) => at > index && line === '```');
   if (end === -1) {
@@ -399,7 +399,7 @@ function breakableCode(code: string): string {
   return escapeHtml(code).replaceAll('_', '_<wbr>');
 }
 
-/** Escapes the characters that HTML reads as markup. */
+/** Escapes the characters that HTML reads as markup, in text and in attributes written between double quotes. */
 export function escapeHtml(text: string): string {
   return text
     .replaceAll('&', '&amp;')
