@@ -136,6 +136,17 @@ describe('the conversion of the guide', () => {
     );
   });
 
+  it('narrows the code of a list inside a list twice, and reads a link inside strong text', () => {
+    const long = 'word '.repeat(CODE_COLUMNS);
+    expect([
+      bodyOf('1. Step', '', '   - Inner', '', '     ```', `     ${long}`, '     ```'),
+      bodyOf('**See [Part](#part)**', '', '## Part'),
+    ]).toEqual([
+      `<ol><li><p>Step</p>\n<ul><li><p>Inner</p>\n<pre>${wrapped(long, CODE_COLUMNS - 2 * LIST_INDENT_COLUMNS).join('\n')}</pre></li></ul></li></ol>`,
+      '<p><strong>See <a href="#part">Part</a> <span class="page-ref">(page of part)</span></strong></p>\n<h2 id="part">Part</h2>',
+    ]);
+  });
+
   it('keeps the page asked for each link to a part of the guide, once per link', () => {
     const asked: string[] = [];
     guideBody('# Guide\n\n## Part\n\n[a](#part) and [b](#part)', (anchor) => {
