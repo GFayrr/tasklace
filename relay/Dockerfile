@@ -3,12 +3,12 @@
 # The relay runs its TypeScript sources with Node itself, as a user without rights,
 # and keeps its rooms in the volume /data only.
 
-FROM node:24.23.0-alpine3.24@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c AS install
+FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS install
 WORKDIR /app/relay
 COPY relay/package.json relay/package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
 
-FROM node:24.23.0-alpine3.24@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c
+FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0
 # The relay needs Node alone: npm, npx, corepack and yarn are removed so that nothing else can install code.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
       /usr/local/bin/corepack /usr/local/lib/node_modules/corepack /opt/yarn-* \
