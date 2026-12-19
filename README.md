@@ -7,13 +7,13 @@
 
 [![CI](https://img.shields.io/github/actions/workflow/status/GFayrr/tasklace/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/GFayrr/tasklace/actions/workflows/ci.yml)
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-1E3A5F?style=flat-square)](LICENSE)
-[![Status: pre-release](https://img.shields.io/badge/status-pre--release-1E3A5F?style=flat-square)](#roadmap)
+[![Status: stable](https://img.shields.io/badge/status-stable-1E3A5F?style=flat-square)](#roadmap)
 [![Node.js 24](https://img.shields.io/badge/node-%E2%89%A5%2024-1E3A5F?style=flat-square)](https://nodejs.org/)
 
 A simple desktop application to create, edit, share and export Gantt charts, faithful to the rules of the Gantt method.
 
 > [!IMPORTANT]
-> Tasklace is a preview: planning, project settings, PDF export, and real-time collaboration on a local network or through an end-to-end encrypted relay. Version 0.5.0 is for Linux and Windows. The Windows files are not signed, so Windows warns before running them, as the [code signing policy](#code-signing-policy) explains.
+> Tasklace 1.0.0 is the first stable version: planning, project settings, PDF export, and real-time collaboration on a local network or through an end-to-end encrypted relay, for Linux and Windows. The Windows files are not signed, so Windows warns before running them, as the [code signing policy](#code-signing-policy) explains.
 
 Tasklace is designed for students and professionals who want clear project plans without a steep learning curve. Every action should be obvious to a non-technical user: advanced features exist, but none is imposed.
 
@@ -202,8 +202,8 @@ Projects are saved automatically.
 - [x] PDF export
 - [x] Real-time collaboration on the local network
 - [x] End-to-end encrypted relay and deployment guide
-- [x] Portable Windows executable and installer (preview, not signed)
-- [x] Linux packages, `.deb` and `.rpm` (preview)
+- [x] Portable Windows executable and installer (not signed)
+- [x] Linux packages, `.deb` and `.rpm`
 
 Linux is the priority, since it needs no paid certificate; Windows stays available with unsigned files, and the code stays cross-platform so that a macOS version can follow. The [roadmap](docs/roadmap.md) tells what comes next, what may come later and what is not planned.
 

@@ -1,12 +1,12 @@
 # Roadmap
 
-_Last updated: 2026-11-29_
+_Last updated: 2026-12-19_
 
 This roadmap shows where Tasklace is heading: what is done, what comes next and what may come later. It states intent, not commitments, and gives no dates: Tasklace is a non-commercial project built in the open, and each step is finished only when it is reviewed and fully tested.
 
 ## Version 1 at a glance
 
-Version 1 is the first stable release: steps 1 to 10 below and the list in [Before version 1.0](#before-version-10), for Linux first and for Windows. Previews come out before it.
+Version 1 is the first stable release: steps 1 to 10 below, for Linux first and for Windows. It is out as version 1.0.0, after the previews 0.1 to 0.5.
 
 | Step | Content                                              | Status |
 | ---- | ---------------------------------------------------- | ------ |
@@ -21,16 +21,12 @@ Version 1 is the first stable release: steps 1 to 10 below and the list in [Befo
 | 9    | Distribution                                         | Done   |
 | 10   | Linux package                                        | Done   |
 
-Once a step is done, only its status is kept here; its pull requests tell the rest. Version 0.5.0 is out as a preview for Linux, as `.deb` and `.rpm` packages, and for Windows, with the Windows files not signed. The `.tasklace` file format is now final: every file written by any version opens in later versions, as [its description](file-format.md) explains.
-
-## Before version 1.0
-
-Nothing is left on this list; version 1.0 comes once the previews have been used long enough to trust them.
+Once a step is done, only its status is kept here; its pull requests tell the rest. Version 1.0.0 is out for Linux, as `.deb` and `.rpm` packages, and for Windows, with the Windows files not signed. Every file written by any version opens in later versions, as [the file format](file-format.md) explains, and every 1.x version shares a plan with every other 1.x version, as [Compatibility between versions](compatibility.md) explains.
 
 ## Later
 
 - Signed Windows builds, through [SignPath Foundation](https://signpath.org/) if it accepts the project, or another way that keeps the project independent. Until then, Windows releases stay unsigned.
-- The relay tried on a public server, with certificates obtained and renewed on their own.
+- The renewal of the certificates of a relay on a public server, watched over several months: with Docker and Caddy, a public server already obtained its certificate on its own.
 - A macOS version, and more Linux packages: the code keeps what is specific to one system in a few small places.
 - Languages other than English.
 - Custom themes, so that a school or a company can apply its own visual identity. A theme would be a plain data file (colors only, never code or style sheets) dropped into a `themes` folder, and checked like any untrusted file. Official themes must pass WCAG AA contrasts; a custom theme whose contrasts fail would still be accepted with a warning.

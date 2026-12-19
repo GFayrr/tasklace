@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-19
+
+The first stable version, for Linux and Windows, with the Windows files still not signed.
+
+### Added
+
+- A promise of compatibility, in `docs/compatibility.md`: every 1.x version of Tasklace shares a plan with every other 1.x version, on a local network as through a relay, and a relay of any 1.x version serves them all. Version 0.5 already shares a plan with version 1.0.
+
+### Changed
+
+- Electron 44.13.3, with the security fixes of Chromium, V8 and Node.js it brings.
+- `ws` 8.23.4 in the application and in the relay, which no longer slows down on a stream of very small pieces of data.
+
 ## [0.5.0] - 2026-11-29
 
 The final file format, and the relay guide as a PDF, as a preview, with the Windows files still not signed.
@@ -77,7 +90,8 @@ The first public version: a preview for Windows, not signed yet.
 - Tasklace settings for this computer, with the version in use and a check for new versions at most once a day, at launch, that can be turned off; Tasklace never updates itself.
 - On Windows, `.tasklace` files and Tasklace links open with Tasklace once the person agrees: the installer asks on its own page, before installing, and the first launch asks when no installer did; the uninstaller removes what it set up and keeps the plans, and a link opens the Join window filled in, never joining on its own.
 
-[Unreleased]: https://github.com/GFayrr/tasklace/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/GFayrr/tasklace/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/GFayrr/tasklace/compare/v0.5.0...v1.0.0
 [0.5.0]: https://github.com/GFayrr/tasklace/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/GFayrr/tasklace/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/GFayrr/tasklace/compare/v0.2.0...v0.3.0
