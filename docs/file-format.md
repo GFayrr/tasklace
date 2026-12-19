@@ -108,7 +108,8 @@ The rules that follow from them:
 - The document stays strict: a field or a map Tasklace does not know is refused, never kept or ignored.
 
 The messages of a shared plan and the links of a relay carry their own versions, and from version 0.5 on a person whose
-Tasklace differs is told so when joining. On a local network, the previews 0.1 to 0.4 cannot join a plan shared by
+Tasklace differs is told so when joining. From version 1.0 on, every 1.x version shares a plan with every other 1.x
+version, as [Compatibility between versions](compatibility.md) tells. On a local network, the previews 0.1 to 0.4 cannot join a plan shared by
 version 0.5 or later. Through a relay, they cannot join a plan created by version 0.5 or later, but plans that began in
 an older file stay open to them.
 

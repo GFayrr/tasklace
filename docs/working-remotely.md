@@ -265,7 +265,7 @@ Without Docker, add each setting to an `Environment=` line of the service, for e
 
 ## Look after the relay
 
-- **Updates.** Each version of Tasklace fixes the exact versions of the images it uses. The relay and the application must be of the same version: `git pull` gets the latest files, and `git checkout` followed by the version people use, such as `git checkout v0.5.0`, gets that one. To update, get the new files and build again:
+- **Updates.** Each version of Tasklace fixes the exact versions of the images it uses. From version 1.0 on, a relay of any 1.x version serves Tasklace of any 1.x version ([Compatibility between versions](https://github.com/GFayrr/tasklace/blob/main/docs/compatibility.md)); before 1.0, the relay and the application must be of the same version: `git pull` gets the latest files, and `git checkout` followed by the version people use, such as `git checkout v0.5.0`, gets that one. To update, get the new files and build again:
 
   ```sh
   git pull
@@ -356,6 +356,6 @@ Start Tasklace from a terminal where the environment variable `NODE_EXTRA_CA_CER
 | This plan already has as many people as the relay … takes | The plan has 64 people connected                                                                              | Wait for someone to leave                                                                                      |
 | This plan was given new links                             | Someone with the link to edit chose **Make new links**                                                        | Ask the owner of the plan for the new links                                                                    |
 | This plan is not on the relay                             | The plan was given new links, nobody opened it for `RELAY_ROOM_EXPIRY_DAYS` days, or the relay lost its plans | Ask who sent the link for the new links, or forget the plan in **Share** and share it again                    |
-| The relay … uses another version of Tasklace              | The relay and the application are of different versions                                                       | Update the relay and Tasklace to the same version                                                              |
-| This plan comes from a newer version of Tasklace          | Someone in the plan uses a newer version of Tasklace                                                          | Update Tasklace on this computer to the newest version used in the plan, and the relay to that same version    |
-| The relay … sent something Tasklace could not read        | The relay is of another version, or something between Tasklace and the relay changed the data                 | Update the relay and Tasklace to the same version, and check the web server in front of the relay              |
+| The relay … uses another version of Tasklace              | The relay and the application are of different major versions                                                 | Update the relay and Tasklace to the same major version                                                        |
+| This plan comes from a newer version of Tasklace          | Someone in the plan uses a newer version of Tasklace                                                          | Update Tasklace on this computer to the newest version used in the plan                                        |
+| The relay … sent something Tasklace could not read        | The relay is of another major version, or something between Tasklace and the relay changed the data           | Update the relay and Tasklace to the same major version, and check the web server in front of the relay        |

@@ -87,6 +87,7 @@ Off by default, each one turned on per project:
 - **On the local network**: share a plan and give the people near you its six-character code; they find it nearby or type the address of the host. Newcomers join in read only until the host lets them edit.
 - **From anywhere, through a relay**: share a plan through the relay of your school or company and send one of its two links, to edit or to view. A plan joined this way stays on your computer and, when your system has a vault for its link, reopens from the recent projects.
 - People in a shared plan see who is there and which task each one has selected.
+- Every 1.x version shares a plan with every other 1.x version, and a relay of any 1.x version serves them all ([compatibility](docs/compatibility.md)).
 - A shared plan keeps going on its own: a lost connection comes back without any action, on the local network someone else takes over when the host leaves, and changes made offline are shared on return, or kept in a copy of your own when you were in read only.
 
 ## Install
@@ -275,7 +276,7 @@ src/main/            Electron main process: window, security, files, file worker
 src/preload/         minimal typed bridge between the page and the main process
 src/renderer/        Svelte user interface: theme, messages, schedule worker, components, printed pages
 relay/               relay server (Node.js and ws), its Dockerfile and Docker Compose file with Caddy
-docs/                roadmap, the guide to setting up a relay, and the description of the file format
+docs/                roadmap, the guide to setting up a relay, the description of the file format and the compatibility between versions
 tests/e2e/           end-to-end journeys in the running application (Playwright)
 tests/file/          .tasklace files with real compression and generated decompression bombs
 tests/fixtures/      large test projects and PDF sample plans generated from fixed seeds
