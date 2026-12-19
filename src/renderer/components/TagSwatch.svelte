@@ -33,6 +33,7 @@
     display: inline-block;
     border-radius: 4px;
     --ink: rgba(0, 0, 0, 0.35);
+    box-shadow: inset 0 0 0 1px var(--color-swatch-edge, transparent);
     background-size: 8px 8px;
   }
 

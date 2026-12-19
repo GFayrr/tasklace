@@ -55,7 +55,7 @@ import {
 } from '../plan/time-scale';
 import { ROW_HEIGHT } from '../plan/timeline-geometry';
 import { paintTimelineBody, type TimelineScene } from '../plan/timeline-painter';
-import type { Theme } from '../theme/theme';
+import type { Theme } from '../../core/theme/theme';
 import { PrintCanvas, printPattern } from './print-canvas';
 import { fitText, type MeasureText } from './print-text';
 

@@ -1,6 +1,5 @@
 import { mount } from 'svelte';
 import App from '../components/App.svelte';
-import { applyTheme } from '../theme/theme';
 import { AppState, type AppContext } from './app-state.svelte';
 import { errorOfEvent } from './describe-for-log';
 
@@ -18,7 +17,7 @@ export function listenForUnexpectedErrors(
   });
 }
 
-/** Builds the state of the interface, shows it, answers the requests to close and what arrives from outside, and tells the caller once it runs, before the recent projects and the setup load, so that their errors reach the user. */
+/** Builds the state of the interface, reads the chosen theme, shows it, answers the requests to close and from outside, and tells the caller once it runs, before the recent projects and the setup load, so that their errors reach the user. */
 export async function startInterface(
   page: Document,
   context: AppContext,
@@ -28,8 +27,8 @@ export async function startInterface(
   if (target === null) {
     throw new Error('The page has no application root.');
   }
-  applyTheme(context.theme, page.documentElement);
   const app = new AppState(context);
+  await app.appearance.load();
   context.bridge.onFlushRequested(() =>
     app.prepareClose().catch((error: unknown) => {
       app.reportUnexpectedError(error);

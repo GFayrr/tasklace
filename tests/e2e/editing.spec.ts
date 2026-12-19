@@ -8,7 +8,7 @@ import { addTask as addTaskIn, taskRow, typeInCell as typeInCellOf } from './tab
 import { paleColor } from '../../src/renderer/plan/tag-styles';
 import { pixelsPerHour } from '../../src/renderer/plan/time-scale';
 import { ROW_HEIGHT } from '../../src/renderer/plan/timeline-geometry';
-import { SAND_GRAPHITE } from '../../src/renderer/theme/sand-graphite';
+import { SAND_GRAPHITE } from '../../src/core/theme/sand-graphite';
 
 const SCREENSHOT_FOLDER = process.env['TASKLACE_SCREENSHOTS'];
 const HOURS_PER_DAY = 24;

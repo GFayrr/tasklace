@@ -3,10 +3,15 @@ import { BrowserWindow } from 'electron';
 const INITIAL_WIDTH = 1280;
 const INITIAL_HEIGHT = 800;
 
-/** Creates the application window with its icon and every page protection enabled, showing it once its content is ready. */
-export function createMainWindow(preloadPath: string, iconPath: string): BrowserWindow {
+/** Creates the application window with its icon, the background of its theme and every page protection enabled, showing it once its content is ready. */
+export function createMainWindow(
+  preloadPath: string,
+  iconPath: string,
+  backgroundColor: string,
+): BrowserWindow {
   const window = new BrowserWindow({
     show: false,
+    backgroundColor,
     width: INITIAL_WIDTH,
     height: INITIAL_HEIGHT,
     icon: iconPath,

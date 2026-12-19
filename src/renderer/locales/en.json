@@ -802,6 +802,22 @@
     "title": "Tasklace settings",
     "keptHere": "Kept on this computer",
     "close": "Close the Tasklace settings",
+    "appearanceHeading": "Appearance",
+    "themes": {
+      "sandGraphite": {
+        "name": "Sand & Graphite",
+        "hint": "Light · official"
+      },
+      "graphite": {
+        "name": "Graphite",
+        "hint": "Dark · official"
+      },
+      "system": {
+        "name": "Same as the system",
+        "hint": "Light or dark, as your computer is set"
+      }
+    },
+    "themeNotKept": "This theme could not be kept on this computer.",
     "versionHeading": "Version",
     "checkNow": "Check now",
     "checking": "Checking…",

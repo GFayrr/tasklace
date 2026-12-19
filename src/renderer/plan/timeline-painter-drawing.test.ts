@@ -12,7 +12,8 @@ import {
   workTask,
   testId,
 } from '../../core/testing/project-builder';
-import { SAND_GRAPHITE } from '../theme/sand-graphite';
+import { GRAPHITE } from '../../core/theme/graphite';
+import { SAND_GRAPHITE } from '../../core/theme/sand-graphite';
 import { buildPlanOutline } from './plan-outline';
 import { paleColor, tagStylesOf } from './tag-styles';
 import { callsOf, recordingCanvas, type CanvasCall } from './testing/recording-canvas';
@@ -218,6 +219,47 @@ describe('paintTimelineBody', () => {
     expect(filledAt(calls, plainTop, paleColor(THEME.bar))).toBe(true);
     const diamonds = callsOf(calls, 'closePath').map((call) => call.fillStyle);
     expect(diamonds).toEqual([THEME.textSecondary, THEME.textSecondary, DESIGN.color, THEME.text]);
+  });
+
+  it('pales the bars, the bands of other people and the baseline towards the surface of a dark theme, never towards white', () => {
+    const calls = paintBody({ theme: GRAPHITE, presence: new Map([[testId('c'), '#3084E5']]) });
+    const shape = taskShapeOf(testId('a'));
+    const barTop = shape.row * ROW_HEIGHT + (ROW_HEIGHT - BAR_HEIGHT) / 2;
+    const fills = callsOf(calls, 'fillRect').filter((call) => call.args[1] === barTop);
+    expect(fills.map((call) => call.fillStyle)).toEqual([
+      paleColor(DESIGN.color, 0.55, GRAPHITE.surface),
+      DESIGN.color,
+    ]);
+    const row = taskShapeOf(testId('c')).row * ROW_HEIGHT;
+    expect(filledAt(calls, row, paleColor('#3084E5', 0.92, GRAPHITE.surface))).toBe(true);
+  });
+
+  it('edges the bars and milestones too dark for a dark theme in its secondary text color, and gives them their own edge on a light one', () => {
+    /** Lists the colors of the thin strokes a scene draws, in order. */
+    const thinStrokes = (calls: readonly CanvasCall[]): unknown[] =>
+      callsOf(calls, 'stroke')
+        .filter((call) => call.lineWidth === 1)
+        .map((call) => call.strokeStyle);
+    expect(thinStrokes(paintBody())).toEqual([
+      THEME.gridLine,
+      DESIGN.color,
+      NEAR.color,
+      NEAR.color,
+      THEME.bar,
+      THEME.bar,
+      THEME.bar,
+    ]);
+    const edge = GRAPHITE.textSecondary;
+    expect(thinStrokes(paintBody({ theme: GRAPHITE }))).toEqual([
+      GRAPHITE.gridLine,
+      edge,
+      edge,
+      edge,
+      GRAPHITE.bar,
+      edge,
+      GRAPHITE.bar,
+      GRAPHITE.bar,
+    ]);
   });
 
   it('outlines the bars of a task in a conflict with the error color', () => {

@@ -103,3 +103,42 @@ test('checks now from the menu of the toolbar, telling of a newer version, then 
     },
   });
 });
+
+/** Reads the background the page shows, the scheme of the fields the system draws and the source of the theme of the main process. */
+async function shownTheme(): Promise<readonly [string, string, string]> {
+  const [background, scheme] = await page.evaluate(() => {
+    const style = getComputedStyle(document.body);
+    return [style.backgroundColor, document.documentElement.style.colorScheme];
+  });
+  const source = await application.evaluate(({ nativeTheme }) => nativeTheme.themeSource);
+  return [background, scheme, source];
+}
+
+test('shows the dark theme at once once chosen, the window included, and keeps it across a restart', async () => {
+  expect(await shownTheme()).toEqual(['rgb(247, 246, 243)', 'light', 'light']);
+  await page.getByRole('button', { name: 'Tasklace settings' }).click();
+  const settings = page.getByRole('dialog', { name: 'Tasklace settings' });
+  const themes = settings.getByRole('radiogroup', { name: 'Appearance' });
+  await expect(themes.getByRole('radio', { name: /Sand & Graphite/ })).toBeChecked();
+  await themes.getByRole('radio', { name: /^Graphite/ }).check();
+  await expect.poll(shownTheme).toEqual(['rgb(27, 26, 24)', 'dark', 'dark']);
+  expect(JSON.parse(await readFile(join(userData, 'appearance.json'), 'utf8'))).toEqual({
+    version: 1,
+    theme: { kind: 'official', theme: 'graphite' },
+  });
+  await settings.getByRole('button', { name: 'Done' }).click();
+  await closeDiscarding(application, page);
+  await launch();
+  expect(await shownTheme()).toEqual(['rgb(27, 26, 24)', 'dark', 'dark']);
+  expect(
+    await application.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().map((window) => window.getBackgroundColor()),
+    ),
+  ).toEqual(['#1B1A18']);
+  await page.getByRole('button', { name: 'Tasklace settings' }).click();
+  await page
+    .getByRole('dialog', { name: 'Tasklace settings' })
+    .getByRole('radio', { name: /Same as the system/ })
+    .check();
+  await expect.poll(async () => (await shownTheme())[2]).toBe('system');
+});

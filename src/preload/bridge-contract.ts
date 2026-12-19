@@ -11,6 +11,7 @@ import type { FileError, StateCheckError } from '../core/file/tasklace-file';
 import type { PrintDocument } from '../core/print/print-document';
 import type { Result } from '../core/result';
 import type { DocumentId } from '../core/shared/shared-document';
+import type { ThemeChoice } from '../core/theme/theme-choice';
 import type { ValidationIssue } from '../core/validation/validation-issues';
 
 export const IPC_CHANNELS = {
@@ -69,6 +70,9 @@ export const IPC_CHANNELS = {
   finishWelcome: 'setup:finish-welcome',
   setFileAssociation: 'setup:set-file-association',
   relaySend: 'relay:send',
+  themeChoice: 'appearance:theme',
+  setThemeChoice: 'appearance:set-theme',
+  themeChanged: 'appearance:theme-changed',
 } as const;
 
 export type ExchangeKind = 'json' | 'csv';
@@ -395,7 +399,10 @@ export interface TasklaceBridge {
   readonly setupState: () => Promise<BridgeResult<SetupState>>;
   readonly finishWelcome: (choices: WelcomeChoices) => Promise<BridgeResult<FileAssociation>>;
   readonly setFileAssociation: (on: boolean) => Promise<BridgeResult<FileAssociation>>;
+  readonly themeChoice: () => Promise<BridgeResult<ThemeChoice>>;
+  readonly setThemeChoice: (choice: ThemeChoice) => Promise<BridgeResult<null>>;
   readonly onOutsideRequest: (listener: () => void) => void;
+  readonly onThemeChanged: (listener: (choice: ThemeChoice) => void) => void;
   readonly sendToRelay: (outgoing: RelayOutgoing) => void;
   readonly sendToCollaboration: (to: CollaborationTarget, message: Uint8Array) => void;
   readonly onCollaborationEvent: (listener: (event: CollaborationEvent) => void) => void;
@@ -443,6 +450,8 @@ export interface ChannelAnswers {
   readonly [IPC_CHANNELS.appVersion]: BridgeResult<string>;
   readonly [IPC_CHANNELS.openPrivacyPolicy]: BridgeResult<null>;
   readonly [IPC_CHANNELS.updateSettings]: BridgeResult<UpdateSettings>;
+  readonly [IPC_CHANNELS.themeChoice]: BridgeResult<ThemeChoice>;
+  readonly [IPC_CHANNELS.setThemeChoice]: BridgeResult<null>;
   readonly [IPC_CHANNELS.setCheckForNewVersions]: BridgeResult<null>;
   readonly [IPC_CHANNELS.checkAtLaunch]: BridgeResult<LaunchCheck>;
   readonly [IPC_CHANNELS.checkNow]: BridgeResult<ReleaseCheck>;
@@ -516,6 +525,8 @@ export interface ChannelArguments {
   readonly [IPC_CHANNELS.setupState]: readonly [];
   readonly [IPC_CHANNELS.finishWelcome]: readonly [choices: WelcomeChoices];
   readonly [IPC_CHANNELS.setFileAssociation]: readonly [on: boolean];
+  readonly [IPC_CHANNELS.themeChoice]: readonly [];
+  readonly [IPC_CHANNELS.setThemeChoice]: readonly [choice: ThemeChoice];
 }
 
 export type InvokeChannel = keyof ChannelAnswers & keyof ChannelArguments;

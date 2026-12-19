@@ -7,7 +7,7 @@ import { dayIndexOf } from '../../src/core/time';
 import { loadMessages } from '../../src/renderer/i18n/messages';
 import { buildPrintDocument, type PrintSource } from '../../src/renderer/print/print-pages';
 import type { MeasureText } from '../../src/renderer/print/print-text';
-import { SAND_GRAPHITE } from '../../src/renderer/theme/sand-graphite';
+import { SAND_GRAPHITE } from '../../src/core/theme/sand-graphite';
 import { buildLargeProject, LARGE_PROJECT_SEED } from '../fixtures/large-project';
 import {
   growthRatio,

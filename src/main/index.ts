@@ -6,6 +6,7 @@ import {
   BrowserWindow,
   clipboard,
   dialog,
+  nativeTheme,
   net,
   protocol,
   safeStorage,
@@ -55,6 +56,12 @@ import {
   writeLogBeforeQuitting,
 } from './log-file';
 import { createMainWindow, createPrintWindow } from './window';
+import {
+  readStoredThemeChoice,
+  registerAppearanceHandlers,
+  themeSourceOf,
+} from './appearance/appearance-service';
+import { themeOfChoice } from '../core/theme/theme-choice';
 import { registerUpdateHandlers } from './updates/update-service';
 import { createOutsideRequests, type OutsideRequests } from './outside-request';
 import { createFileAssociations } from './platform/file-associations';
@@ -75,6 +82,7 @@ const LOG_FOLDER = 'logs';
 const RELAY_LINK_STORE = 'relay-links.json';
 const UPDATE_SETTINGS_STORE = 'update-check.json';
 const SETUP_STORE = 'setup.json';
+const APPEARANCE_STORE = 'appearance.json';
 const FILE_ICON = 'tasklace-file.ico';
 const log = createLogFile(
   join(app.getPath('userData'), LOG_FOLDER),
@@ -111,8 +119,8 @@ if (app.requestSingleInstanceLock()) {
   app.quit();
 }
 
-/** Protects the session, serves the interface and the pages printed to PDF, answers the bridge and opens the window, which saves its project before closing. */
-function start(): void {
+/** Protects the session, serves the interface and the pages printed to PDF, answers the bridge and opens the window in the colors of the theme chosen, the window saving its project before closing. */
+async function start(): Promise<void> {
   hardenSession(session.defaultSession, policy);
   keepSpellCheckingLocal(process.platform, session.defaultSession);
   const printPages = createPrintPageStore();
@@ -181,8 +189,26 @@ function start(): void {
     copy: thisCopy(),
     setCheck: updates.setCheck,
   });
+  const appearanceStore = join(app.getPath('userData'), APPEARANCE_STORE);
+  registerAppearanceHandlers({
+    assertTrusted,
+    storePath: appearanceStore,
+    setThemeSource: (source) => {
+      nativeTheme.themeSource = source;
+    },
+    otherPages: (sender) =>
+      BrowserWindow.getAllWindows()
+        .map((each) => each.webContents)
+        .filter((contents) => contents !== sender),
+  });
+  const themeChoice = await readStoredThemeChoice(appearanceStore);
+  nativeTheme.themeSource = themeSourceOf(themeChoice);
   installApplicationMenu(process.platform);
-  const window = createMainWindow(preloadPath, iconPath);
+  const window = createMainWindow(
+    preloadPath,
+    iconPath,
+    themeOfChoice(themeChoice, nativeTheme.shouldUseDarkColors).background,
+  );
   logPageMessages(window.webContents, log);
   flushBeforeClosing(
     window,

@@ -116,6 +116,9 @@ test('exposes only the listed bridge functions, which check what they receive', 
           () => 'answered',
           () => 'refused',
         ),
+      wrongTheme: await api
+        .setThemeChoice({ kind: 'official', theme: 'pastel' })
+        .then((result) => (result.ok ? 'kept' : result.error.code)),
     };
   }, -1);
   expect(bridge).toEqual({
@@ -147,6 +150,7 @@ test('exposes only the listed bridge functions, which check what they receive', 
       'onCollaborationEvent',
       'onFlushRequested',
       'onOutsideRequest',
+      'onThemeChanged',
       'openGuide',
       'openKeptChanges',
       'openOutsideFile',
@@ -168,16 +172,19 @@ test('exposes only the listed bridge functions, which check what they receive', 
       'setCheckForNewVersions',
       'setFileAssociation',
       'setLocalCopyAside',
+      'setThemeChoice',
       'setupState',
       'sharePlan',
       'shareThroughRelay',
       'stopCollaboration',
       'takeOutsideRequest',
+      'themeChoice',
       'updateSettings',
     ],
     wrongType: 'refused',
     wrongName: 'refused',
     wrongJoin: 'refused',
+    wrongTheme: 'TASK_FAILED',
   });
 });
 

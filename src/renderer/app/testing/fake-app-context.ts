@@ -41,7 +41,7 @@ import type {
 import type { RelayOutgoing } from '../../../core/collaboration/relay/relay-member';
 import english from '../../locales/en.json';
 import type { Scheduler, ScheduleListener } from '../../schedule/scheduler';
-import { SAND_GRAPHITE } from '../../theme/sand-graphite';
+import type { ThemeChoice } from '../../../core/theme/theme-choice';
 import { AppState, type AppContext } from '../app-state.svelte';
 
 export const OPENED_DOCUMENT_ID = requireDocumentId('22222222-2222-4222-8222-222222222222');
@@ -78,6 +78,7 @@ export interface FakeBridgeControl {
   readonly setAside: DocumentId[];
   readonly collaboration: FakeCollaboration;
   readonly updates: FakeUpdates;
+  readonly appearance: FakeAppearance;
   readonly setup: FakeSetup;
 }
 
@@ -88,6 +89,15 @@ export interface FakeSetup {
   outsideResults: BridgeResult<OutsideRequest | null>[];
   outsideFileResult: BridgeResult<OpenedProject>;
   listener: (() => void) | null;
+  readonly requests: (readonly [string, ...unknown[]])[];
+}
+
+export interface FakeAppearance {
+  choiceResult: BridgeResult<ThemeChoice>;
+  setResult: BridgeResult<null>;
+  listener: ((choice: ThemeChoice) => void) | null;
+  systemPrefersDark: boolean;
+  systemListener: ((event: { readonly matches: boolean }) => void) | null;
   readonly requests: (readonly [string, ...unknown[]])[];
 }
 
@@ -247,6 +257,14 @@ export function fakeBridge(): {
       privacyResult: { ok: true, value: null },
       requests: [],
     },
+    appearance: {
+      choiceResult: { ok: true, value: { kind: 'official', theme: 'sand-graphite' } },
+      setResult: { ok: true, value: null },
+      listener: null,
+      systemPrefersDark: false,
+      systemListener: null,
+      requests: [],
+    },
     setup: {
       stateResult: { ok: true, value: { welcome: false, association: { kind: 'unavailable' } } },
       finishResult: { ok: true, value: { kind: 'thisCopy' } },
@@ -257,7 +275,7 @@ export function fakeBridge(): {
       requests: [],
     },
   };
-  const { collaboration, updates, setup } = control;
+  const { collaboration, updates, setup, appearance } = control;
   /** Records a request about the setup of this copy and answers it with a value. */
   const askedSetup = <T>(request: readonly [string, ...unknown[]], value: T): Promise<T> => {
     setup.requests.push(request);
@@ -382,8 +400,19 @@ export function fakeBridge(): {
     setupState: () => askedSetup(['setupState'], setup.stateResult),
     finishWelcome: (choices) => askedSetup(['finishWelcome', choices], setup.finishResult),
     setFileAssociation: (on) => askedSetup(['setFileAssociation', on], setup.associationResult),
+    themeChoice: () => {
+      appearance.requests.push(['themeChoice']);
+      return Promise.resolve(appearance.choiceResult);
+    },
+    setThemeChoice: (choice) => {
+      appearance.requests.push(['setThemeChoice', choice]);
+      return Promise.resolve(appearance.setResult);
+    },
     onOutsideRequest: (listener) => {
       setup.listener = listener;
+    },
+    onThemeChanged: (listener) => {
+      appearance.listener = listener;
     },
     sendToRelay: (outgoing) => {
       relay.sent.push(outgoing);
@@ -476,7 +505,14 @@ export function fakeAppContext() {
       return testId(`id${String(nextId)}`);
     },
     now: () => FIXED_NOW,
-    theme: SAND_GRAPHITE,
+    systemPrefersDark: {
+      get matches() {
+        return control.appearance.systemPrefersDark;
+      },
+      addEventListener: (_type, listener) => {
+        control.appearance.systemListener = listener;
+      },
+    },
     waitForPaint: () => Promise.resolve(),
   };
   return { context, control, scheduler };

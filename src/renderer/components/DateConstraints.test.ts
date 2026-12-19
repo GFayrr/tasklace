@@ -16,7 +16,7 @@ import english from '../locales/en.json';
 import { toggleProjectOption } from '../plan/project-commands';
 import { pixelsPerHour } from '../plan/time-scale';
 import { MILESTONE_SIZE, ROW_HEIGHT, timelineFrame, xOf } from '../plan/timeline-geometry';
-import { SAND_GRAPHITE } from '../theme/sand-graphite';
+import { SAND_GRAPHITE } from '../../core/theme/sand-graphite';
 import App from './App.svelte';
 import { pixels } from './css-length';
 import TaskDetails from './TaskDetails.svelte';

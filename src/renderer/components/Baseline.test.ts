@@ -10,7 +10,7 @@ import { setDuration } from '../plan/task-commands';
 import { pixelsPerHour } from '../plan/time-scale';
 import { baselineMarks, ROW_HEIGHT, timelineFrame, xOf } from '../plan/timeline-geometry';
 import { paleColor } from '../plan/tag-styles';
-import { SAND_GRAPHITE } from '../theme/sand-graphite';
+import { SAND_GRAPHITE } from '../../core/theme/sand-graphite';
 import App from './App.svelte';
 import { pixels } from './css-length';
 import { button, click, press, render, single, update } from './testing/render';

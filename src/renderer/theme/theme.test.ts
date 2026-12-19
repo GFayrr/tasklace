@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { contrastRatio, findContrastIssues, isThemeHexColor } from './contrast';
-import { SAND_GRAPHITE } from './sand-graphite';
-import { applyTheme, THEME_COLORS, themeVariable, type Theme } from './theme';
+import { GRAPHITE } from '../../core/theme/graphite';
+import { SAND_GRAPHITE } from '../../core/theme/sand-graphite';
+import { THEME_COLORS } from '../../core/theme/theme';
+import { PERSON_COLORS, PERSON_COLORS_ON_DARK } from './person-colors';
+import {
+  applyTheme,
+  PERSON_INITIALS_VARIABLE,
+  SWATCH_EDGE_VARIABLE,
+  themeVariable,
+  VEIL_VARIABLE,
+} from './theme';
+
+/** Reads the colors of people an element was given. */
+function peopleOf(element: HTMLElement): string[] {
+  return PERSON_COLORS.map((_color, place) =>
+    element.style.getPropertyValue(`--color-person-${String(place)}`),
+  );
+}
 
 describe('applyTheme', () => {
   it('gives an element every color of a theme as a style variable', () => {
@@ -11,37 +26,27 @@ describe('applyTheme', () => {
       expect(element.style.getPropertyValue(themeVariable(color))).toBe(SAND_GRAPHITE[color]);
     }
   });
-});
 
-describe('official themes', () => {
-  it('keeps every color of Sand & Graphite readable, as WCAG AA asks', () => {
-    expect(findContrastIssues(SAND_GRAPHITE)).toEqual([]);
+  it('gives a light theme the deep colors of people, no edge on the swatches, a veil of its text and the light scheme of the system', () => {
+    const element = document.createElement('div');
+    applyTheme(SAND_GRAPHITE, element);
+    expect(peopleOf(element)).toEqual(PERSON_COLORS);
+    expect(element.style.getPropertyValue(PERSON_INITIALS_VARIABLE)).toBe('#FFFFFF');
+    expect(element.style.getPropertyValue(SWATCH_EDGE_VARIABLE)).toBe('transparent');
+    expect(element.style.getPropertyValue(VEIL_VARIABLE)).toBe(SAND_GRAPHITE.text);
+    expect(element.style.colorScheme).toBe('light');
   });
 
-  it('writes every color of Sand & Graphite as six hexadecimal digits', () => {
-    expect(THEME_COLORS.every((color) => isThemeHexColor(SAND_GRAPHITE[color]))).toBe(true);
-    expect(Object.keys(SAND_GRAPHITE).sort()).toEqual([...THEME_COLORS].sort());
-  });
-});
-
-describe('contrastRatio', () => {
-  it.each([
-    ['#000000', '#FFFFFF', 21],
-    ['#FFFFFF', '#FFFFFF', 1],
-    ['#777777', '#FFFFFF', 4.48],
-  ])('gives %s on %s a ratio of %d', (first, second, expected) => {
-    expect(contrastRatio(first, second)).toBeCloseTo(expected, 2);
-    expect(contrastRatio(second, first)).toBeCloseTo(expected, 2);
-  });
-});
-
-describe('findContrastIssues', () => {
-  it('names each pair that is too pale, with its ratio', () => {
-    const pale: Theme = { ...SAND_GRAPHITE, textSecondary: '#B0ACA5' };
-    const issues = findContrastIssues(pale);
-    expect(issues.map((issue) => issue.background)).toEqual(['background', 'surface', 'panel']);
-    expect(issues.every((issue) => issue.foreground === 'textSecondary')).toBe(true);
-    expect(issues.every((issue) => issue.ratio < issue.minimum)).toBe(true);
+  it('gives a dark theme the light colors of people, a light edge on the swatches, a black veil and the dark scheme of the system, and goes back', () => {
+    const element = document.createElement('div');
+    applyTheme(GRAPHITE, element);
+    expect(peopleOf(element)).toEqual(PERSON_COLORS_ON_DARK);
+    expect(element.style.getPropertyValue(PERSON_INITIALS_VARIABLE)).toBe('#1B1A18');
+    expect(element.style.getPropertyValue(SWATCH_EDGE_VARIABLE)).toBe(GRAPHITE.textSecondary);
+    expect(element.style.getPropertyValue(VEIL_VARIABLE)).toBe('#000000');
+    expect(element.style.colorScheme).toBe('dark');
+    applyTheme(SAND_GRAPHITE, element);
+    expect([peopleOf(element), element.style.colorScheme]).toEqual([PERSON_COLORS, 'light']);
   });
 });
 
@@ -49,15 +54,5 @@ describe('themeVariable', () => {
   it('names the style variables in kebab case', () => {
     expect(themeVariable('textSecondary')).toBe('--color-text-secondary');
     expect(themeVariable('text')).toBe('--color-text');
-  });
-});
-
-describe('isThemeHexColor', () => {
-  it.each(['#abcdef', '#ABCDEF'])('accepts %s', (value) => {
-    expect(isThemeHexColor(value)).toBe(true);
-  });
-
-  it.each(['abcdef', '#abc', '#abcdeg', '#abcdef00', 'red'])('refuses %s', (value) => {
-    expect(isThemeHexColor(value)).toBe(false);
   });
 });
