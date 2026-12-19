@@ -16,7 +16,7 @@ import {
   type TimelineScene,
   type Viewport,
 } from '../../src/renderer/plan/timeline-painter';
-import { SAND_GRAPHITE } from '../../src/renderer/theme/sand-graphite';
+import { SAND_GRAPHITE } from '../../src/core/theme/sand-graphite';
 import { buildLargeProject, LARGE_PROJECT_SEED } from '../fixtures/large-project';
 import {
   growthRatio,

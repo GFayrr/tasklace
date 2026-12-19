@@ -92,7 +92,8 @@ import {
 } from '../project/project-files';
 import type { ZoomLevel } from '../plan/time-scale';
 import type { Scheduler, ScheduleListener } from '../schedule/scheduler';
-import type { Theme } from '../theme/theme';
+import type { Theme } from '../../core/theme/theme';
+import { AppearanceState, type ColorSchemeQuery } from './appearance-state.svelte';
 import { SettingsPanel } from './settings-panel.svelte';
 import { nextPaint } from './next-paint';
 import { relayEndText, relayFailureText } from '../collaboration/collaboration-text';
@@ -235,7 +236,7 @@ export interface AppContext {
   readonly createScheduler: (listener: ScheduleListener) => Scheduler;
   readonly createId: () => NewIdentifier;
   readonly now: () => Date;
-  readonly theme: Theme;
+  readonly systemPrefersDark: ColorSchemeQuery;
   readonly waitForPaint?: () => Promise<void>;
 }
 
@@ -311,7 +312,7 @@ export class AppState {
 
   readonly messages: Messages;
   readonly locale: string;
-  readonly theme: Theme;
+  readonly appearance: AppearanceState;
   readonly #context: AppContext;
   readonly #waitForPaint: () => Promise<void>;
   readonly #files: ProjectFiles;
@@ -328,7 +329,7 @@ export class AppState {
     this.#context = context;
     this.messages = context.messages;
     this.locale = context.locale;
-    this.theme = context.theme;
+    this.appearance = new AppearanceState(context.bridge, context.systemPrefersDark);
     this.#waitForPaint = context.waitForPaint ?? nextPaint;
     this.#files = createProjectFiles(context.bridge, {
       failed: (error) => {
@@ -425,6 +426,11 @@ export class AppState {
         this.#dateLines = [];
       },
     });
+  }
+
+  /** Gives the theme this computer shows. */
+  get theme(): Theme {
+    return this.appearance.theme;
   }
 
   /** Returns the open project, or null. */

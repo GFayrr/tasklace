@@ -84,7 +84,7 @@
   }
 
   .confirm::backdrop {
-    background: rgb(28 27 25 / 28%);
+    background: color-mix(in srgb, var(--color-veil) 28%, transparent);
   }
 
   h3 {

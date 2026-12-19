@@ -28,6 +28,7 @@ const RED_WEIGHT = 0.2126;
 const GREEN_WEIGHT = 0.7152;
 const BLUE_WEIGHT = 0.0722;
 const FLARE = 0.05;
+const DARK_BACKGROUND_LUMINANCE = 0.18;
 
 export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   { foreground: 'text', background: 'background', minimum: TEXT_MINIMUM_RATIO },
@@ -69,6 +70,11 @@ export function findContrastIssues(theme: Theme): ContrastIssue[] {
     const ratio = contrastRatio(theme[pair.foreground], theme[pair.background]);
     return ratio < pair.minimum ? [{ ...pair, ratio }] : [];
   });
+}
+
+/** Tells whether the background of a theme is dark, darker than a middle grey. */
+export function isDarkTheme(theme: Theme): boolean {
+  return relativeLuminance(theme.background) < DARK_BACKGROUND_LUMINANCE;
 }
 
 /** Computes the WCAG 2 relative luminance of a color. */

@@ -42,7 +42,7 @@
     margin-left: -6px;
     font-size: 10px;
     font-weight: 600;
-    color: var(--color-action-text);
+    color: var(--color-person-initials);
     border: 2px solid var(--color-surface);
     border-radius: 50%;
   }

@@ -13,8 +13,9 @@ import {
 import english from '../locales/en.json';
 import type { PrintSettings } from '../print/print-pages';
 import type { BridgeResult, PdfExport } from '../../preload/bridge-contract';
-import { SAND_GRAPHITE } from '../theme/sand-graphite';
-import type { Theme } from '../theme/theme';
+import { GRAPHITE } from '../../core/theme/graphite';
+import { SAND_GRAPHITE } from '../../core/theme/sand-graphite';
+import { THEME_COLORS } from '../../core/theme/theme';
 import App from './App.svelte';
 import { button, click, press, render, single } from './testing/render';
 import { drawFrames, refuseDrawingContexts } from './testing/timeline-environment';
@@ -41,9 +42,21 @@ beforeEach(() => {
 afterEach(() => {
   window.localStorage.clear();
   limits.orders = null;
+  printedTheme.broken = false;
 });
 
 const limits = vi.hoisted(() => ({ orders: null as number | null }));
+const printedTheme = vi.hoisted(() => ({ broken: false }));
+
+vi.mock('../../core/theme/sand-graphite', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../core/theme/sand-graphite')>();
+  return {
+    SAND_GRAPHITE: new Proxy(original.SAND_GRAPHITE, {
+      get: (theme, color): unknown =>
+        printedTheme.broken ? 'hsl(0 0% 50%)' : Reflect.get(theme, color),
+    }),
+  };
+});
 
 vi.mock('../../core/limits', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../core/limits')>();
@@ -201,6 +214,22 @@ describe('the export to PDF', () => {
     expect(sent?.document.title).toBe('Thesis');
     expect(app.pdfExport).toBeNull();
     expect(app.notices.map((notice) => notice.text)).toEqual(['Exported to Thesis.pdf.']);
+  });
+
+  it('prints the pages in the colors of Sand & Graphite on white even while the dark theme is shown', async () => {
+    const { app, root, control } = await renderExport(longPlan(3));
+    await app.appearance.choose({ kind: 'official', theme: 'graphite' });
+    flushSync();
+    click(button(root, TEXT.export));
+    await settle();
+    flushSync();
+    const printed = JSON.stringify(control.pdfExports[0]?.document).toUpperCase();
+    expect(printed).toContain(`"${SAND_GRAPHITE.border}"`);
+    expect(
+      THEME_COLORS.map((color) => GRAPHITE[color]).filter((color) =>
+        printed.includes(`"${color.toUpperCase()}"`),
+      ),
+    ).toEqual([]);
   });
 
   it('says a PDF is heavier than expected and writes it as it is when asked', async () => {
@@ -480,10 +509,8 @@ describe('the export to PDF', () => {
 
   it('says the pages could not be drawn, writing why in the log, rather than leaving the window stuck', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const theme = Object.fromEntries(
-      Object.keys(SAND_GRAPHITE).map((key) => [key, 'hsl(0 0% 50%)']),
-    ) as unknown as Theme;
-    const { root } = await renderExport(PLAN, { theme });
+    printedTheme.broken = true;
+    const { root } = await renderExport(PLAN);
     expect(single(root, '[role="status"]').textContent).toBe(TEXT.notDrawn);
     expect(button(root, TEXT.export).disabled).toBe(true);
     expect(logged.mock.calls.at(-1)?.[0]).toBe('The printed pages could not be drawn:');

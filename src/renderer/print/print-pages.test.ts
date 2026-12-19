@@ -22,7 +22,7 @@ import {
 } from '../../core/testing/project-builder';
 import { dayIndexOf } from '../../core/time';
 import { loadMessages } from '../i18n/messages';
-import { SAND_GRAPHITE } from '../theme/sand-graphite';
+import { SAND_GRAPHITE } from '../../core/theme/sand-graphite';
 import {
   buildPrintDocument,
   PRINT_COLUMNS,

@@ -15,9 +15,10 @@ import {
   startOfDay,
   type ProjectHour,
 } from '../../core/time';
-import type { Theme } from '../theme/theme';
+import { barEdgeOf } from '../theme/bar-edge';
+import type { Theme } from '../../core/theme/theme';
 import type { PlanRow, TaskLookup } from './plan-outline';
-import { paleColor, type TagStyle } from './tag-styles';
+import { paleOn, type TagStyle } from './tag-styles';
 import type { ScaleTicks, ZoomLevel } from './time-scale';
 import {
   LINK_HANDLE_RADIUS,
@@ -114,6 +115,7 @@ interface PixelInterval {
 
 interface BarLook {
   readonly color: string;
+  readonly edge: string;
   readonly pale: string;
   readonly pattern: CanvasPattern | null;
   readonly top: number;
@@ -142,8 +144,8 @@ const DEADLINE_HEAD_WIDTH = 10;
 const DEADLINE_HEAD_HEIGHT = 6;
 const PREVIEW_DASH = [4, 3];
 const HALF_PIXEL = 0.5;
-const PRESENCE_BAND_WHITE_SHARE = 0.92;
-const PRESENCE_EDGE_WHITE_SHARE = 0.45;
+const PRESENCE_BAND_GROUND_SHARE = 0.92;
+const PRESENCE_EDGE_GROUND_SHARE = 0.45;
 const PRESENCE_EDGE_HEIGHT = 1;
 const DAY_OFF_HEIGHT = 6;
 const SPLIT_GAP_DASH = [2, 3];
@@ -350,9 +352,9 @@ function paintPresence(
     }
     const top = row * ROW_HEIGHT;
     const height = ROW_HEIGHT - 1;
-    context.fillStyle = paleColor(color, PRESENCE_BAND_WHITE_SHARE);
+    context.fillStyle = paleOn(scene.theme, color, PRESENCE_BAND_GROUND_SHARE);
     context.fillRect(viewport.left, top, viewport.width, height);
-    context.fillStyle = paleColor(color, PRESENCE_EDGE_WHITE_SHARE);
+    context.fillStyle = paleOn(scene.theme, color, PRESENCE_EDGE_GROUND_SHARE);
     context.fillRect(viewport.left, top, viewport.width, PRESENCE_EDGE_HEIGHT);
     context.fillRect(
       viewport.left,
@@ -411,7 +413,8 @@ function paintShape(context: TimelineBodyContext, scene: TimelineScene, shape: R
   const outlined = scene.conflictTaskIds.has(shape.taskId);
   const taskFloat = scene.schedule?.floats?.get(shape.taskId);
   if (shape.kind === 'milestone') {
-    paintMilestone(context, style?.color ?? scene.theme.text, shape.x, top);
+    const color = style?.color ?? scene.theme.text;
+    paintMilestone(context, color, barEdgeOf(scene.theme, color), shape.x, top);
     if (outlined) {
       paintMilestoneOutline(context, scene.theme.error, shape.x, top);
     }
@@ -419,7 +422,7 @@ function paintShape(context: TimelineBodyContext, scene: TimelineScene, shape: R
     return;
   }
   const color = style?.color ?? scene.theme.bar;
-  const pale = style?.pale ?? paleColor(scene.theme.bar);
+  const pale = paleOn(scene.theme, color);
   const pattern = style?.pattern == null ? null : scene.patternFor(style.pattern);
   const barTop = top + (ROW_HEIGHT - BAR_HEIGHT) / HALF;
   shape.segments.slice(1).forEach((segment, index) => {
@@ -427,7 +430,7 @@ function paintShape(context: TimelineBodyContext, scene: TimelineScene, shape: R
     const gapStart = previous === undefined ? segment.x : previous.x + previous.width;
     paintSplitGap(context, color, gapStart, segment.x, top + ROW_HEIGHT / HALF);
   });
-  const bar = { color, pale, pattern, top: barTop, outlined };
+  const bar = { color, edge: barEdgeOf(scene.theme, color), pale, pattern, top: barTop, outlined };
   for (const segment of shape.segments) {
     const fillEnd = segment.x + segment.filled;
     const pieces = piecesOf(scene, segment.x, segment.x + segment.width);
@@ -539,7 +542,7 @@ function paintBarPart(
     context.fillRect(part.start, bar.top, width, BAR_HEIGHT);
   }
   context.restore();
-  context.strokeStyle = bar.color;
+  context.strokeStyle = bar.edge;
   context.lineWidth = 1;
   roundedRectangle(
     context,
@@ -603,8 +606,14 @@ function paintSummary(
   context.fill();
 }
 
-/** Draws a milestone as a diamond centred on its date. */
-function paintMilestone(context: TimelineBodyContext, color: string, x: number, top: number): void {
+/** Draws a milestone as a diamond centred on its date, with an edge of another color around it when one is given. */
+function paintMilestone(
+  context: TimelineBodyContext,
+  color: string,
+  edge: string,
+  x: number,
+  top: number,
+): void {
   const middle = top + ROW_HEIGHT / HALF;
   const half = MILESTONE_SIZE / HALF;
   context.fillStyle = color;
@@ -615,6 +624,11 @@ function paintMilestone(context: TimelineBodyContext, color: string, x: number, 
   context.lineTo(x - half, middle);
   context.closePath();
   context.fill();
+  if (edge !== color) {
+    context.strokeStyle = edge;
+    context.lineWidth = 1;
+    context.stroke();
+  }
 }
 
 /** Draws where each visible task was planned in the baseline, as a thin pale bar at the top of its row or a small hollow diamond for a milestone, drawing nothing without a baseline shown. */
@@ -623,7 +637,7 @@ function paintBaseline(context: TimelineBodyContext, scene: TimelineScene, range
   if (entries === null) {
     return;
   }
-  const color = paleColor(scene.theme.textSecondary);
+  const color = paleOn(scene.theme, scene.theme.textSecondary);
   for (let index = range.first; index <= range.last; index += 1) {
     const task = valueAt(scene.rows, index).task;
     const entry = entries.get(task.id);

@@ -20,7 +20,7 @@ import {
   timelineFrame,
   type RowShape,
 } from '../plan/timeline-geometry';
-import { SAND_GRAPHITE } from '../theme/sand-graphite';
+import { SAND_GRAPHITE } from '../../core/theme/sand-graphite';
 import Timeline from './Timeline.svelte';
 import { render, single, unmountAll, update } from './testing/render';
 import {

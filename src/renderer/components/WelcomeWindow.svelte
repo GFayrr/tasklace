@@ -102,7 +102,7 @@
   }
 
   .welcome-window::backdrop {
-    background: color-mix(in srgb, var(--color-text) 35%, transparent);
+    background: color-mix(in srgb, var(--color-veil) 35%, transparent);
   }
 
   h2 {
@@ -196,5 +196,26 @@
     align-items: center;
     justify-content: space-between;
     margin-top: var(--space-4);
+  }
+  .button {
+    height: var(--control-height);
+    padding: 0 var(--space-4);
+    font-weight: 500;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    cursor: pointer;
+  }
+
+  .button.primary {
+    color: var(--color-action-text);
+    background: var(--color-action);
+    border-color: var(--color-action);
+  }
+
+  .button:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 </style>

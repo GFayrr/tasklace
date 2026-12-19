@@ -28,6 +28,7 @@
   } from '../print/print-settings';
   import { pageMeasure, type MeasureText } from '../print/print-text';
   import { PICKER_BOUNDS } from '../plan/table-dates';
+  import { SAND_GRAPHITE } from '../../core/theme/sand-graphite';
   import Icon from './Icon.svelte';
 
   let { app, project }: { app: AppState; project: Project } = $props();
@@ -74,7 +75,7 @@
       project,
       schedule,
       calendar: app.calendar,
-      theme: app.theme,
+      theme: SAND_GRAPHITE,
       messages: app.messages,
       locale: app.locale,
       exportedAt: opening.exportedAt,
@@ -514,7 +515,7 @@
   }
 
   .export::backdrop {
-    background: color-mix(in srgb, var(--color-text) 35%, transparent);
+    background: color-mix(in srgb, var(--color-veil) 35%, transparent);
   }
 
   .head {
@@ -650,7 +651,7 @@
 
   canvas {
     max-width: 100%;
-    box-shadow: 0 1px 4px color-mix(in srgb, var(--color-text) 20%, transparent);
+    box-shadow: 0 1px 4px color-mix(in srgb, var(--color-veil) 20%, transparent);
   }
 
   .foot {

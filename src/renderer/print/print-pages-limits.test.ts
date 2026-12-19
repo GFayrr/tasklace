@@ -5,7 +5,7 @@ import { printCostOf, type PrintCost } from '../../core/print/print-cost';
 import { compileOrThrow } from '../../core/testing/civil-time';
 import { project, scheduleOrThrow, workTask, testId } from '../../core/testing/project-builder';
 import { loadMessages } from '../i18n/messages';
-import { SAND_GRAPHITE } from '../theme/sand-graphite';
+import { SAND_GRAPHITE } from '../../core/theme/sand-graphite';
 import { buildPrintDocument, type PrintSettings, type PrintSource } from './print-pages';
 import type { MeasureText } from './print-text';
 

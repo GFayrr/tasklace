@@ -218,7 +218,7 @@
     width: 18px;
     height: 3px;
     border-radius: 2px;
-    background: color-mix(in srgb, var(--color-text-secondary) 45%, white);
+    background: color-mix(in srgb, var(--color-text-secondary) 45%, var(--color-surface));
   }
 
   .deadline-mark {

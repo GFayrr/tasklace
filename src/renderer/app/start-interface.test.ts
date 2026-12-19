@@ -1,3 +1,4 @@
+import { flushSync } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeAppContext, settle } from './testing/fake-app-context';
 import { listenForUnexpectedErrors, startInterface } from './start-interface';
@@ -17,8 +18,11 @@ function addRoot(): HTMLElement {
 }
 
 /** Starts the interface with a fake bridge whose close requests are kept, returning the state it started. */
-async function started() {
+async function started(
+  prepare: (fake: ReturnType<typeof fakeAppContext>) => void = () => undefined,
+) {
   const fake = fakeAppContext();
+  prepare(fake);
   const captured: {
     app: AppState | null;
     flush: (() => Promise<boolean>) | null;
@@ -67,6 +71,44 @@ describe('startInterface', () => {
     expect(root.querySelectorAll('.welcome')).toHaveLength(1);
     expect(calls).toEqual([]);
     expect(control.calls).toEqual(['recentProjects']);
+  });
+
+  it('reads the theme chosen on this computer before showing the interface, and shows the next one chosen', async () => {
+    const { app } = await started((fake) => {
+      fake.control.appearance.choiceResult = {
+        ok: true,
+        value: { kind: 'official', theme: 'graphite' },
+      };
+    });
+    const style = document.documentElement.style;
+    expect([style.getPropertyValue('--color-background'), style.colorScheme]).toEqual([
+      '#1B1A18',
+      'dark',
+    ]);
+    await app.appearance.choose({ kind: 'official', theme: 'sand-graphite' });
+    flushSync();
+    expect([style.getPropertyValue('--color-background'), style.colorScheme]).toEqual([
+      '#F7F6F3',
+      'light',
+    ]);
+  });
+
+  it('shows nothing until the theme chosen on this computer is known, so that the page never shows another first', async () => {
+    const fake = fakeAppContext();
+    const answer =
+      Promise.withResolvers<Awaited<ReturnType<typeof fake.context.bridge.themeChoice>>>();
+    const context = {
+      ...fake.context,
+      bridge: { ...fake.context.bridge, themeChoice: () => answer.promise },
+    };
+    const root = addRoot();
+    const starting = startInterface(document, context, () => undefined);
+    await settle();
+    expect([root.dataset['started'], root.childElementCount]).toEqual([undefined, 0]);
+    answer.resolve({ ok: true, value: { kind: 'official', theme: 'graphite' } });
+    await starting;
+    expect(root.dataset['started']).toBe('true');
+    expect(document.documentElement.style.getPropertyValue('--color-background')).toBe('#1B1A18');
   });
 
   it('answers a request to close by preparing the close, and keeps the window open after an unexpected error, reporting it', async () => {

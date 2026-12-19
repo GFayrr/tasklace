@@ -751,7 +751,7 @@
     font-size: 10px;
     font-weight: 600;
     line-height: 16px;
-    color: var(--color-action-text);
+    color: var(--color-person-initials);
     border-radius: 999px;
   }
 

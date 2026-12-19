@@ -3,7 +3,6 @@ import { writeConsoleAsText } from './app/describe-for-log';
 import { listenForUnexpectedErrors, startInterface } from './app/start-interface';
 import { loadMessages } from './i18n/messages';
 import { createScheduler } from './schedule/scheduler';
-import { SAND_GRAPHITE } from './theme/sand-graphite';
 import './styles/global.css';
 import { requireIdentifier } from '../core/identifiers';
 
@@ -29,7 +28,7 @@ try {
         ),
       createId: () => requireIdentifier(crypto.randomUUID()),
       now: () => new Date(),
-      theme: SAND_GRAPHITE,
+      systemPrefersDark: window.matchMedia('(prefers-color-scheme: dark)'),
     },
     (started) => {
       app = started;

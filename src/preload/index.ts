@@ -25,6 +25,7 @@ import {
 } from './bridge-contract';
 import { isCollaborationEvent } from './collaboration-events';
 import { isOneOf } from '../core/one-of';
+import { readThemeChoice, type ThemeChoice } from '../core/theme/theme-choice';
 import { readVersion } from '../core/version';
 import { MAX_FILE_PATH_LENGTH, MAX_RELAY_LINK_LENGTH } from '../core/limits';
 
@@ -128,8 +129,14 @@ const bridge: TasklaceBridge = {
       request(IPC_CHANNELS.setFileAssociation, on),
       isFileAssociation,
     ),
+  themeChoice: () =>
+    checked(IPC_CHANNELS.themeChoice, request(IPC_CHANNELS.themeChoice), isThemeChoice),
+  setThemeChoice: (choice) => request(IPC_CHANNELS.setThemeChoice, choice),
   onOutsideRequest: (listener) => {
     outsideListener = listener;
+  },
+  onThemeChanged: (listener) => {
+    themeListener = listener;
   },
   sendToRelay: (outgoing) => {
     ipcRenderer.send(IPC_CHANNELS.relaySend, outgoing);
@@ -151,6 +158,7 @@ const bridge: TasklaceBridge = {
 let pageFlush: (() => Promise<boolean>) | null = null;
 let collaborationListener: ((event: CollaborationEvent) => void) | null = null;
 let outsideListener: (() => void) | null = null;
+let themeListener: ((choice: ThemeChoice) => void) | null = null;
 
 ipcRenderer.on(IPC_CHANNELS.collaborationEvent, (_event, value: unknown) => {
   if (!isCollaborationEvent(value)) {
@@ -167,6 +175,14 @@ ipcRenderer.on(IPC_CHANNELS.flushRequested, answerCloseRequest);
 
 ipcRenderer.on(IPC_CHANNELS.outsideRequestReceived, () => {
   outsideListener?.();
+});
+
+ipcRenderer.on(IPC_CHANNELS.themeChanged, (_event, value: unknown) => {
+  if (!isThemeChoice(value)) {
+    console.error('The main process sent a theme of an unexpected shape:', value);
+    return;
+  }
+  themeListener?.(value);
 });
 
 /** Answers a request to close the window: at once while the page has not started, since it holds nothing to save yet, otherwise once the page has saved and agreed, keeping the window open when the page fails unexpectedly. */
@@ -231,6 +247,11 @@ function kindOnly(value: unknown): unknown {
 /** Tells whether an answer is the text of a version. */
 function isVersionText(value: unknown): value is string {
   return readVersion(value) !== null;
+}
+
+/** Tells whether an answer or an event is a choice of a theme. */
+function isThemeChoice(value: unknown): value is ThemeChoice {
+  return readThemeChoice(value) !== null;
 }
 
 /** Tells whether an answer has the shape of the settings of new versions. */

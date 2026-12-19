@@ -481,6 +481,53 @@ describe('the shared plan through the bridge', () => {
     ]);
   });
 
+  it('asks for the theme and passes on a choice of the expected shape, refusing and logging any other', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const bridge = await loadBridge();
+    const dark = { kind: 'official', theme: 'graphite' };
+    electron.invoke.mockResolvedValueOnce({ ok: true, value: dark });
+    electron.invoke.mockResolvedValueOnce({
+      ok: true,
+      value: { kind: 'official', theme: 'night' },
+    });
+    electron.invoke.mockResolvedValueOnce({ ok: true, value: null });
+    expect(await bridge.themeChoice()).toEqual({ ok: true, value: dark });
+    expect(await bridge.themeChoice()).toEqual({ ok: false, error: { code: 'TASK_FAILED' } });
+    expect(await bridge.setThemeChoice({ kind: 'system' })).toEqual({ ok: true, value: null });
+    expect(electron.invoke.mock.calls).toEqual([
+      [IPC_CHANNELS.themeChoice],
+      [IPC_CHANNELS.themeChoice],
+      [IPC_CHANNELS.setThemeChoice, { kind: 'system' }],
+    ]);
+    expect(error.mock.calls).toEqual([
+      [
+        `The main process answered ${IPC_CHANNELS.themeChoice} with an unexpected value:`,
+        { kind: 'official', theme: 'night' },
+      ],
+    ]);
+  });
+
+  it('tells the page each theme chosen in another window, once it listens, and logs a theme of another shape', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const bridge = await loadBridge();
+    /** Tells the page that another window chose a theme, as the main process does. */
+    const change = (value: unknown): void => {
+      electron.listeners.get(IPC_CHANNELS.themeChanged)?.({}, value);
+    };
+    change({ kind: 'system' });
+    const told: unknown[] = [];
+    bridge.onThemeChanged((choice) => told.push(choice));
+    change({ kind: 'official', theme: 'graphite' });
+    change({ kind: 'official', theme: 'night' });
+    expect(told).toEqual([{ kind: 'official', theme: 'graphite' }]);
+    expect(error.mock.calls).toEqual([
+      [
+        'The main process sent a theme of an unexpected shape:',
+        { kind: 'official', theme: 'night' },
+      ],
+    ]);
+  });
+
   it('tells the page each time something arrives from outside, once it listens', async () => {
     const bridge = await loadBridge();
     /** Tells the page that something arrived from outside, as the main process does. */
