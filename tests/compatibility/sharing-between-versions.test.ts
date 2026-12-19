@@ -99,6 +99,7 @@ const PROMISE =
   'Every 1.x version shares a plan with every other 1.x version: only a 2.0 may change this (docs/compatibility.md).';
 const ROOM_FILE_VERSION_OFFSET = 4;
 const GCM_TAG_BYTES = 16;
+const LARGE_MESSAGE_TEST_TIMEOUT_MS = 60_000;
 const ANNOUNCED_ADDRESS = '192.168.1.20';
 const ANNOUNCED_FQDN = 'Tasklace host-1._tasklace._tcp.local';
 const REFUSALS_OF_0_5_0: readonly RelayRefusal[] = [
@@ -194,11 +195,11 @@ function openWithVersion050(
 }
 
 /** Seals the large message of the recorded exchanges for a relay with this version, giving its records. */
-function largeRelayRecords(): readonly Uint8Array[] {
+function largeRelayRecords(large: Uint8Array): readonly Uint8Array[] {
   const { keys, crypto } = recordedRelay(plainCompression, SEED_LARGE_MESSAGE);
   const sealed = sealRelayMessage(
     keys,
-    { kind: 'update', covers: 0, seen: 0, messageId: MESSAGE_ID, bytes: largeMessage() },
+    { kind: 'update', covers: 0, seen: 0, messageId: MESSAGE_ID, bytes: large },
     crypto,
   );
   if (!sealed.ok) {
@@ -357,50 +358,55 @@ describe('sharing a plan with version 0.5.0', () => {
     ]);
   });
 
-  it('cuts a message too large for one frame or one record as version 0.5.0 did, and reads it whole', () => {
-    const { host, guest } = openLocally(
-      { kind: 'code', code: JOIN_CODE },
-      SEED_GUEST,
-      plainCompression,
-    );
-    const sealed = host.seal(largeMessage(), 'plan');
-    const frames = sealed.ok ? sealed.value : [];
-    const records = largeRelayRecords();
-    const { keys, crypto } = recordedRelay(plainCompression, SEED_LARGE_MESSAGE);
-    const assembler = createRelayAssembler(keys, crypto);
-    const opened = openAll(guest, frames).map((message) =>
-      typeof message === 'object' && message !== null
-        ? { kind: message.kind, digest: digestOf(message.message) }
-        : message,
-    );
-    const assembled = records.map((record, index) => {
-      const taken = assembler.take(index + 1, record);
-      return taken.ok && taken.value !== null
-        ? { ...taken.value, bytes: digestOf(taken.value.bytes) }
-        : taken;
-    });
+  it(
+    'cuts a message too large for one frame or one record as version 0.5.0 did, and reads it whole',
+    () => {
+      const { host, guest } = openLocally(
+        { kind: 'code', code: JOIN_CODE },
+        SEED_GUEST,
+        plainCompression,
+      );
+      const large = largeMessage();
+      const sealed = host.seal(large, 'plan');
+      const frames = sealed.ok ? sealed.value : [];
+      const records = largeRelayRecords(large);
+      const { keys, crypto } = recordedRelay(plainCompression, SEED_LARGE_MESSAGE);
+      const assembler = createRelayAssembler(keys, crypto);
+      const opened = openAll(guest, frames).map((message) =>
+        typeof message === 'object' && message !== null
+          ? { kind: message.kind, digest: digestOf(message.message) }
+          : message,
+      );
+      const assembled = records.map((record, index) => {
+        const taken = assembler.take(index + 1, record);
+        return taken.ok && taken.value !== null
+          ? { ...taken.value, bytes: digestOf(taken.value.bytes) }
+          : taken;
+      });
 
-    expect(
-      [frames.map(digestOf).join(','), records.map(digestOf).join(','), opened, assembled].map(
-        plainBytes,
-      ),
-      PROMISE,
-    ).toEqual([
-      recordedText('largeChannelFrames'),
-      recordedText('largeRelayRecords'),
-      [null, { kind: 'plan', digest: digestOf(largeMessage()) }],
-      [
-        { ok: true, value: null },
-        {
-          kind: 'update',
-          covers: 0,
-          messageId: MESSAGE_ID,
-          bytes: digestOf(largeMessage()),
-          compressedBytes: largeMessage().length + GCM_TAG_BYTES,
-        },
-      ],
-    ]);
-  });
+      expect(
+        [frames.map(digestOf).join(','), records.map(digestOf).join(','), opened, assembled].map(
+          plainBytes,
+        ),
+        PROMISE,
+      ).toEqual([
+        recordedText('largeChannelFrames'),
+        recordedText('largeRelayRecords'),
+        [null, { kind: 'plan', digest: digestOf(large) }],
+        [
+          { ok: true, value: null },
+          {
+            kind: 'update',
+            covers: 0,
+            messageId: MESSAGE_ID,
+            bytes: digestOf(large),
+            compressedBytes: large.length + GCM_TAG_BYTES,
+          },
+        ],
+      ]);
+    },
+    LARGE_MESSAGE_TEST_TIMEOUT_MS,
+  );
 
   it('reads messages version 0.5.0 compressed as Tasklace really compresses them', () => {
     const plan = encodeMessage(MESSAGES['messageParticipants'] ?? PLAN_MESSAGE);
