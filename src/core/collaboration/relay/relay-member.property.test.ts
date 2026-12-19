@@ -61,6 +61,9 @@ interface Client {
   readonly inbox: Frame[];
   connected: boolean;
   lastSeq: number;
+  askedAgain: boolean;
+  reorderedAfterAsking: boolean;
+  toldMissing: boolean;
 }
 
 /** Builds the steps of a scenario for a number of members, the last one only viewing the plan. */
@@ -141,8 +144,8 @@ function createSimulatedRelay(keys: RelayKeys) {
   };
 }
 
-/** Plays members editing through a relay that loses connections, repeats, reorders and lets a forged record through, then checks that every member and a newcomer hold the same plan, without the forged change. */
-function playScenario(editorCount: number, steps: readonly Step[]): void {
+/** Plays members editing through a relay that misbehaves, checks that all hold the same plan without the forged change, excusing only a member told of missing changes after the relay reordered it again, and gives where those members are. */
+function playScenario(editorCount: number, steps: readonly Step[]): readonly number[] {
   const origin = createSharedDocument(
     project(TASK_IDS.map((id) => workTask(id))),
     TEST_DOCUMENT_ID,
@@ -166,6 +169,9 @@ function playScenario(editorCount: number, steps: readonly Step[]): void {
       inbox: [],
       connected: false,
       lastSeq: 0,
+      askedAgain: false,
+      reorderedAfterAsking: false,
+      toldMissing: false,
       member: createRelayMember({
         session,
         canEdit: keys.sign !== null,
@@ -173,6 +179,7 @@ function playScenario(editorCount: number, steps: readonly Step[]): void {
         randomBytes: seededRandom(clientId + 1_000),
         send: (outgoing) => {
           if (client.connected && outgoing.kind === 'catchUpAgain') {
+            client.askedAgain = true;
             client.lastSeq = 0;
             client.assembler = createRelayAssembler(keys, crypto);
             client.member.disconnected();
@@ -191,7 +198,11 @@ function playScenario(editorCount: number, steps: readonly Step[]): void {
             sealed.value.forEach(relay.append);
           }
         },
-        report: () => undefined,
+        report: (event) => {
+          if (event.kind === 'refused' && event.reason === 'MISSING_CHANGES') {
+            client.toldMissing = true;
+          }
+        },
       }),
     };
     relay.clients.push(client);
@@ -292,6 +303,7 @@ function playScenario(editorCount: number, steps: readonly Step[]): void {
       case 'swap': {
         const [one, two] = client.inbox.splice(0, 2);
         client.inbox.unshift(...[two, one].filter((frame) => frame !== undefined));
+        client.reorderedAfterAsking ||= client.askedAgain && two !== undefined;
       }
     }
   };
@@ -301,10 +313,18 @@ function playScenario(editorCount: number, steps: readonly Step[]): void {
   settleAll();
   const newcomer = startClient(viewKeys, editorCount + 2);
   settleAll();
-  const plans = [...members, newcomer].map((client) => client.session.project());
-  const names = plans.flatMap((plan) => plan.tasks.map((task) => task.name));
-  expect(plans.every((plan) => JSON.stringify(plan) === JSON.stringify(plans[0]))).toBe(true);
+  const excused = members.flatMap((client, index) =>
+    client.reorderedAfterAsking && client.toldMissing ? [index] : [],
+  );
+  const plans = [...members, newcomer]
+    .filter((_client, index) => !excused.includes(index))
+    .map((client) => JSON.stringify(client.session.project()));
+  const names = [...members, newcomer].flatMap((client) =>
+    client.session.project().tasks.map((task) => task.name),
+  );
+  expect(new Set(plans).size).toBe(1);
   expect(names.some((name) => name.startsWith(FORGED_MARK))).toBe(false);
+  return excused;
 }
 
 describe('a plan shared through a relay', () => {
@@ -321,7 +341,20 @@ describe('a plan shared through a relay', () => {
       { kind: 'edit', who: 0, task: 0, mark: 0 },
       { kind: 'deliver', who: 0 },
     ];
-    playScenario(FEW_EDITORS, steps);
+    expect(playScenario(FEW_EDITORS, steps)).toEqual([]);
+  });
+
+  it('tells a member that changes may be missing when the relay reorders its records again after it asked for everything, the case the property found next', () => {
+    const steps: readonly Step[] = [
+      { kind: 'deliver', who: 1 },
+      { kind: 'edit', who: 1, task: 1, mark: 0 },
+      { kind: 'edit', who: 1, task: 0, mark: 0 },
+      { kind: 'deliver', who: 2 },
+      { kind: 'swap', who: 2 },
+      { kind: 'deliver', who: 2 },
+      { kind: 'swap', who: 2 },
+    ];
+    expect(playScenario(FEW_EDITORS, steps)).toEqual([2]);
   });
 
   it(
