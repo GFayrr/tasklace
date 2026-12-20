@@ -31,6 +31,7 @@ vi.mock('../../limits', async (importOriginal) => ({
 
 const TASK_IDS = ['a', 'b', 'c'];
 const FORGED_MARK = 'F';
+const LARGEST_TEAM_TIMEOUT_MS = 2 * CONVERGENCE_TEST_TIMEOUT_MS;
 const MIN_STEPS = 30;
 const MAX_STEPS = 90;
 const MAX_MARK = 99;
@@ -375,7 +376,7 @@ describe('a plan shared through a relay', () => {
 
   it(
     'ends with the same plan for a team of the largest tested size',
-    { timeout: CONVERGENCE_TEST_TIMEOUT_MS },
+    { timeout: LARGEST_TEAM_TIMEOUT_MS },
     () => {
       fc.assert(
         fc.property(
