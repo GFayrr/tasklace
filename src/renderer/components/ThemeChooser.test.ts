@@ -64,7 +64,7 @@ describe('the choice of a theme', () => {
     expect(root.querySelectorAll('.themes .card')[2]?.querySelectorAll('.look')).toHaveLength(2);
   });
 
-  it('shows a theme at once once it is kept, the page taking its colors', async () => {
+  it('shows a theme as soon as this computer has kept it, the page taking its colors', async () => {
     const { root, control } = await openSettings();
     await pick(root, 1);
     expect(control.appearance.requests).toEqual([
@@ -100,6 +100,7 @@ describe('the choice of a theme', () => {
 });
 
 const CUSTOM = TEXT.customThemes;
+const REMOVE_PASTEL = 'Remove the theme “Pastel” of pastel.tasklace-theme';
 const HARBOUR = customTheme('harbour.tasklace-theme', 'Harbour');
 const PASTEL = customTheme('pastel.tasklace-theme', 'Pastel', PASTEL_COLORS);
 
@@ -160,7 +161,7 @@ describe('custom themes', () => {
     control.appearance.shown = {
       ...control.appearance.shown,
       customThemes: [PASTEL],
-      lostTheme: HARBOUR.fileName,
+      lostTheme: { file: HARBOUR.fileName, isChoiceKept: false },
     };
     app.openTasklaceSettings();
     update();
@@ -169,7 +170,7 @@ describe('custom themes', () => {
     expect(control.appearance.requests).toEqual([['appearance'], ['appearance']]);
     expect(cardsIn(root)).toHaveLength(4);
     expect(single(root, '[role="alert"]').textContent).toBe(
-      'The theme in “harbour.tasklace-theme” can no longer be used, so Tasklace shows Sand & Graphite again.',
+      'The file “harbour.tasklace-theme” of your theme is gone, so Tasklace shows Sand & Graphite again.',
     );
   });
 
@@ -231,16 +232,124 @@ describe('custom themes', () => {
   it('are removed by their own button, the list being read again when the file could not be', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { root, control } = await openSettings({ customThemes: [HARBOUR, PASTEL] });
-    await press(root, 'Remove the theme “Harbour”');
-    expect(cardsIn(root).map(([name]) => name)).not.toContain('Harbour');
+    await press(root, 'Remove the theme “Harbour” of harbour.tasklace-theme');
+    expect(
+      cardsIn(root)
+        .slice(3)
+        .map(([name]) => name),
+    ).toEqual(['Pastel']);
+    expect(document.activeElement).toBe(button(root, REMOVE_PASTEL));
     expect(root.querySelector('[role="alert"]')).toBeNull();
     control.appearance.failure = { code: 'WRITE_FAILED' };
-    await press(root, 'Remove the theme “Pastel”');
+    await press(root, REMOVE_PASTEL);
     expect(control.appearance.requests.slice(-2)).toEqual([
       ['removeTheme', PASTEL.fileName],
       ['appearance'],
     ]);
-    expect(single(root, '[role="alert"]').textContent).toBe(CUSTOM.notRemoved);
+    expect(single(root, '[role="alert"]').textContent).toBe(
+      `${CUSTOM.notRemoved} ${CUSTOM.choiceNotRead}`,
+    );
+  });
+
+  it('leave the focus on “Add a theme…” once the last one is removed', async () => {
+    const { root } = await openSettings({ customThemes: [PASTEL] });
+    await press(root, REMOVE_PASTEL);
+    expect(document.activeElement).toBe(button(root, CUSTOM.add));
+  });
+
+  it('tell that the file of the one chosen is gone after another was removed, whether it was or not', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { root, control, context } = await openSettings({ customThemes: [PASTEL] });
+    const lostTheme = { file: HARBOUR.fileName, isChoiceKept: true };
+    control.appearance.shown = { ...control.appearance.shown, lostTheme };
+    const kept =
+      'The theme in “harbour.tasklace-theme” cannot be used for now, so Tasklace shows Sand & Graphite. Your choice is kept.';
+    vi.spyOn(context.bridge, 'removeTheme').mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'WRITE_FAILED' },
+    });
+    await press(root, REMOVE_PASTEL);
+    expect(single(root, '[role="alert"]').textContent).toBe(`${CUSTOM.notRemoved} ${kept}`);
+    await press(root, REMOVE_PASTEL);
+    expect(single(root, '[role="alert"]').textContent).toBe(kept);
+  });
+
+  it('ask the same question when one hard to read is chosen, its card saying so, and stay in colors that read well', async () => {
+    const { app, root } = await openSettings({ customThemes: [HARBOUR, PASTEL] });
+    const section = single(root, '.themes').closest('section');
+    expect(
+      [...root.querySelectorAll('.custom')].map(
+        (card) => card.querySelector('.hard-to-read')?.textContent ?? null,
+      ),
+    ).toEqual([null, CUSTOM.hardToRead]);
+    await pick(root, 3);
+    expect(question(root)).toBeNull();
+    expect(section?.style.getPropertyValue('--color-background')).toBe('#1B1A18');
+    expect(section?.classList.contains('readable')).toBe(false);
+    await pick(root, 4);
+    expect(question(root)?.querySelector('h3')?.textContent).toBe('“Pastel” is hard to read');
+    expect(document.documentElement.style.getPropertyValue('--color-background')).toBe('#FFF8F2');
+    expect(section?.style.getPropertyValue('--color-background')).toBe('#F7F6F3');
+    expect(section?.classList.contains('readable')).toBe(true);
+    await press(root, CUSTOM.goBack);
+    expect(app.appearance.choice).toEqual({ kind: 'custom', file: HARBOUR.fileName });
+    expect(question(root)).toBeNull();
+  });
+
+  it('say when the earlier theme cannot be kept on going back', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { app, root, control } = await addTheme(PASTEL);
+    control.appearance.failure = { code: 'WRITE_FAILED' };
+    await press(root, CUSTOM.goBack);
+    expect(single(root, '[role="alert"]').textContent).toBe(TEXT.themeNotKept);
+    expect(app.appearance.choice).toEqual({ kind: 'custom', file: PASTEL.fileName });
+  });
+
+  it('are read again when the one picked can no longer be used', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { root, control, context } = await openSettings({ customThemes: [HARBOUR] });
+    vi.spyOn(context.bridge, 'setThemeChoice').mockImplementationOnce(() => {
+      control.appearance.shown = { ...control.appearance.shown, customThemes: [] };
+      return Promise.resolve({ ok: false, error: { code: 'READ_FAILED' } });
+    });
+    await pick(root, 3);
+    expect(single(root, '[role="alert"]').textContent).toBe(CUSTOM.unusable);
+    expect(cardsIn(root).map(([, , chosen]) => chosen)).toEqual([true, false, false]);
+  });
+
+  it('give the card of the theme shown back and report an unexpected error of a choice', async () => {
+    const { app, root } = await openSettings();
+    const fault = new Error('broken on purpose');
+    vi.spyOn(app.appearance, 'choose').mockRejectedValueOnce(fault);
+    const reported = vi.spyOn(app, 'reportUnexpectedError').mockImplementation(() => undefined);
+    await pick(root, 1);
+    expect(reported.mock.calls).toEqual([[fault]]);
+    expect(cardsIn(root).map(([, , chosen]) => chosen)).toEqual([true, false, false]);
+  });
+
+  it('say that one was added but could not be chosen, and that their folder could not be read', async () => {
+    const { root, control } = await openSettings({ isFolderUnread: true });
+    expect([...root.querySelectorAll('.refused')].map((each) => each.textContent)).toEqual([
+      CUSTOM.folderNotRead,
+    ]);
+    control.appearance.addResult = {
+      ok: true,
+      value: {
+        kind: 'unchosen',
+        appearance: {
+          ...control.appearance.shown,
+          isFolderUnread: false,
+          customThemes: [HARBOUR],
+        },
+      },
+    };
+    await press(root, CUSTOM.add);
+    expect(single(root, '[role="alert"]').textContent).toBe(CUSTOM.notChosen);
+    expect(cardsIn(root).at(-1)).toEqual([
+      'Harbour',
+      'Custom · from harbour.tasklace-theme',
+      false,
+    ]);
   });
 
   it('open their folder, telling when it does not open', async () => {

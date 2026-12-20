@@ -268,6 +268,8 @@ export function fakeBridge(): {
         refusedThemes: [],
         unreadThemes: 0,
         lostTheme: null,
+        isFolderUnread: false,
+        isChoiceUnread: false,
       },
       failure: null,
       addResult: { ok: false, error: { code: 'CANCELLED' } },

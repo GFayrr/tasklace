@@ -13,6 +13,8 @@ import {
   isThemeFileName,
   THEME_FILE_EXTENSION,
   type CustomTheme,
+  type RefusedTheme,
+  type ThemeFileName,
 } from '../../core/theme/theme-file';
 import {
   IPC_CHANNELS,
@@ -26,7 +28,7 @@ import { MESSAGES } from '../messages';
 import { createSerialQueue } from '../serial-queue';
 import { isSystemError } from '../stored-files';
 import { loadThemeChoice, storeThemeChoice } from './appearance-settings';
-import { copyThemeInto, readThemeFolder, type ThemeFolderReading } from './theme-folder';
+import { copyThemeInto, NO_THEMES, readThemeFolder, type ThemeFolderReading } from './theme-folder';
 
 export type ThemeSource = 'system' | 'light' | 'dark';
 
@@ -43,9 +45,7 @@ export interface AppearanceServices extends AppearancePlaces {
   readonly openFolder: (path: string) => Promise<string>;
 }
 
-const NO_THEMES: ThemeFolderReading = { customThemes: [], refusedThemes: [], unreadThemes: 0 };
-
-/** Tells the system whether to draw the frame and the fields of the windows light, dark or as it prefers, for a choice of a theme. */
+/** Gives what the system is to be told for a choice of a theme: to draw the frame and the fields of the windows light, dark or as it prefers. */
 export function themeSourceOf(
   choice: ThemeChoice,
   customThemes: readonly CustomTheme[],
@@ -56,21 +56,33 @@ export function themeSourceOf(
   return isDarkTheme(themeOfChoice(choice, false, customThemes)) ? 'dark' : 'light';
 }
 
-/** Reads the theme chosen on this computer and the custom themes, a custom theme chosen that can no longer be used giving way to the default theme and being named as lost. */
+/** Reads the theme chosen on this computer and the custom themes, telling a chosen custom theme that cannot be shown, whose choice is given up only once its file is gone. */
 export async function readAppearance(places: AppearancePlaces): Promise<Appearance> {
-  const choice = await readStoredThemeChoice(places.storePath);
-  const folder = (await readThemeFolder(places.themesFolder)) ?? NO_THEMES;
-  if (choice.kind !== 'custom' || holdsTheme(folder.customThemes, choice.file)) {
-    return { choice, ...folder, lostTheme: null };
+  const stored = await readStoredThemeChoice(places.storePath);
+  const choice = stored ?? DEFAULT_THEME_CHOICE;
+  const file = choice.kind === 'custom' ? choice.file : null;
+  const folder = await readThemeFolder(places.themesFolder, file);
+  const reading = {
+    ...(folder ?? NO_THEMES),
+    isFolderUnread: folder === null,
+    isChoiceUnread: stored === null,
+  };
+  if (file === null || holdsTheme(reading.customThemes, file)) {
+    return { choice, ...reading, lostTheme: null };
   }
-  return { choice: DEFAULT_THEME_CHOICE, ...folder, lostTheme: choice.file };
+  const isChoiceKept = folder === null || refusalOf(folder, file) !== undefined;
+  return {
+    choice: isChoiceKept ? choice : DEFAULT_THEME_CHOICE,
+    ...reading,
+    lostTheme: { file, isChoiceKept },
+  };
 }
 
-/** Answers the channels of the appearance one after the other: the themes and the one chosen, the choice of another, and adding, removing and finding the files of custom themes. */
+/** Answers the channels of the appearance, those that read or change the themes one after the other, while the user chooses a file or the folder opens without holding them back. */
 export function registerAppearanceHandlers(services: AppearanceServices): void {
   const inOrder = createSerialQueue();
   handleChannel(services.assertTrusted, IPC_CHANNELS.appearance, () =>
-    inOrder(() => currentAppearance(services)),
+    inOrder(async () => success(await currentAppearance(services))),
   );
   handleChannel(services.assertTrusted, IPC_CHANNELS.setThemeChoice, (event, value) =>
     inOrder(() => chooseTheme(services, event.sender, value)),
@@ -89,8 +101,8 @@ export function registerAppearanceHandlers(services: AppearanceServices): void {
   );
 }
 
-/** Reads the theme chosen on this computer, a store the system cannot read being logged and giving the default theme. */
-async function readStoredThemeChoice(storePath: string): Promise<ThemeChoice> {
+/** Reads the theme chosen on this computer, a store the system cannot read being logged and giving null. */
+async function readStoredThemeChoice(storePath: string): Promise<ThemeChoice | null> {
   try {
     return await loadThemeChoice(storePath);
   } catch (error) {
@@ -98,23 +110,37 @@ async function readStoredThemeChoice(storePath: string): Promise<ThemeChoice> {
       throw error;
     }
     console.error('The appearance settings could not be read:', error);
-    return DEFAULT_THEME_CHOICE;
+    return null;
   }
 }
 
-/** Gives the appearance to a page, keeping the default theme in place of a lost one so that its loss is told only once, and drawing the windows for the theme as it now reads. */
-async function currentAppearance(services: AppearanceServices): Promise<BridgeResult<Appearance>> {
+/** Reads the appearance and draws the windows for it, logging why a chosen theme cannot be shown and keeping the default theme in place of one whose file is gone, so that this is told only once. */
+async function currentAppearance(services: AppearanceServices): Promise<Appearance> {
   const appearance = await readAppearance(services);
-  if (appearance.lostTheme !== null) {
+  const { choice, lostTheme } = appearance;
+  if (lostTheme !== null) {
+    const reason = reasonOfLoss(appearance, lostTheme.file);
     console.warn(
-      `The theme ${appearance.lostTheme} can no longer be used, so Tasklace shows its default theme.`,
-    );
-    await attempt('The appearance settings could not be written:', () =>
-      storeThemeChoice(services.storePath, appearance.choice),
+      `The theme ${lostTheme.file} cannot be shown (${reason}), so Tasklace shows its default theme.`,
     );
   }
-  services.setThemeSource(themeSourceOf(appearance.choice, appearance.customThemes));
-  return success(appearance);
+  if (lostTheme?.isChoiceKept === false) {
+    await attempt('The appearance settings could not be written:', () =>
+      storeThemeChoice(services.storePath, choice),
+    );
+  }
+  services.setThemeSource(themeSourceOf(choice, appearance.customThemes));
+  return appearance;
+}
+
+/** Names for the log why a custom theme is not among those that can be used. */
+function reasonOfLoss(
+  reading: ThemeFolderReading & Pick<Appearance, 'isFolderUnread'>,
+  file: ThemeFileName,
+): string {
+  return reading.isFolderUnread
+    ? 'FOLDER_UNREAD'
+    : (refusalOf(reading, file)?.issue.code ?? 'MISSING');
 }
 
 /** Keeps the theme chosen from an untrusted value and shows it, refusing anything but a choice of a theme and a custom theme that cannot be used. */
@@ -137,9 +163,13 @@ async function keepChoice(
   sender: WebContents,
   choice: ThemeChoice,
 ): Promise<BridgeResult<Appearance>> {
-  const folder = (await readThemeFolder(services.themesFolder)) ?? NO_THEMES;
-  if (choice.kind === 'custom' && !holdsTheme(folder.customThemes, choice.file)) {
-    console.error(`The theme ${choice.file} cannot be used, so it was not chosen.`);
+  const file = choice.kind === 'custom' ? choice.file : null;
+  const folder = await readThemeFolder(services.themesFolder, file);
+  const reading = { ...(folder ?? NO_THEMES), isFolderUnread: folder === null };
+  if (file !== null && !holdsTheme(reading.customThemes, file)) {
+    console.error(
+      `The theme ${file} cannot be used (${reasonOfLoss(reading, file)}), so it was not chosen.`,
+    );
     return failure({ code: 'READ_FAILED' });
   }
   const isKept = await attempt('The appearance settings could not be written:', () =>
@@ -148,15 +178,24 @@ async function keepChoice(
   if (!isKept) {
     return failure({ code: 'WRITE_FAILED' });
   }
-  const appearance: Appearance = { choice, ...folder, lostTheme: null };
-  services.setThemeSource(themeSourceOf(choice, folder.customThemes));
-  for (const page of services.otherPages(sender)) {
-    page.send(IPC_CHANNELS.appearanceChanged, appearance);
-  }
+  const appearance: Appearance = { choice, ...reading, lostTheme: null, isChoiceUnread: false };
+  services.setThemeSource(themeSourceOf(choice, reading.customThemes));
+  tellOtherPages(services, sender, appearance);
   return success(appearance);
 }
 
-/** Copies a theme file the user chose into the folder of themes and chooses it, or tells why it cannot be used. */
+/** Gives the appearance to the other windows. */
+function tellOtherPages(
+  services: AppearanceServices,
+  sender: WebContents,
+  appearance: Appearance,
+): void {
+  for (const page of services.otherPages(sender)) {
+    page.send(IPC_CHANNELS.appearanceChanged, appearance);
+  }
+}
+
+/** Copies a theme file the user chose into the folder of themes and chooses it, or tells why it cannot be used, a theme copied that could not be chosen staying in the list. */
 async function addTheme(
   services: AppearanceServices,
   sender: WebContents,
@@ -168,7 +207,11 @@ async function addTheme(
       return success(copy);
     }
     const kept = await keepChoice(services, sender, { kind: 'custom', file: copy.file });
-    return kept.ok ? success({ ...copy, appearance: kept.value }) : kept;
+    return success(
+      kept.ok
+        ? { ...copy, appearance: kept.value }
+        : { kind: 'unchosen', appearance: await currentAppearance(services) },
+    );
   } catch (error) {
     if (!isSystemError(error)) {
       throw error;
@@ -178,7 +221,7 @@ async function addTheme(
   }
 }
 
-/** Moves the file of a custom theme to the trash, the default theme taking its place when it was the one chosen. */
+/** Moves the file of a custom theme to the trash, the default theme taking its place when it was the one chosen and any other choice being left as it is. */
 async function removeTheme(
   services: AppearanceServices,
   sender: WebContents,
@@ -188,15 +231,21 @@ async function removeTheme(
     console.error('The page asked to remove a theme that is not the name of a theme file:', file);
     return failure({ code: 'TASK_FAILED' });
   }
-  const { choice } = await readAppearance(services);
+  const choice = await readStoredThemeChoice(services.storePath);
   try {
     await services.moveToTrash(join(services.themesFolder, file));
   } catch (error) {
     console.error(`The theme ${file} could not be moved to the trash:`, error);
     return failure({ code: 'WRITE_FAILED' });
   }
-  const wasChosen = choice.kind === 'custom' && choice.file === file;
-  return keepChoice(services, sender, wasChosen ? DEFAULT_THEME_CHOICE : choice);
+  if (choice?.kind === 'custom' && choice.file === file) {
+    await attempt('The appearance settings could not be written:', () =>
+      storeThemeChoice(services.storePath, DEFAULT_THEME_CHOICE),
+    );
+  }
+  const appearance = await currentAppearance(services);
+  tellOtherPages(services, sender, appearance);
+  return success(appearance);
 }
 
 /** Shows the folder of themes in the file manager, creating it first when it does not exist yet. */
@@ -244,6 +293,14 @@ async function attempt(message: string, write: () => Promise<void>): Promise<boo
 }
 
 /** Tells whether a theme file is among the custom themes that can be used. */
-function holdsTheme(customThemes: readonly CustomTheme[], file: string): boolean {
+function holdsTheme(customThemes: readonly CustomTheme[], file: ThemeFileName): boolean {
   return customThemes.some((theme) => theme.fileName === file);
+}
+
+/** Finds what is wrong with a theme file among those that cannot be used. */
+function refusalOf(
+  { refusedThemes }: Pick<ThemeFolderReading, 'refusedThemes'>,
+  file: ThemeFileName,
+): RefusedTheme | undefined {
+  return refusedThemes.find((theme) => theme.fileName === file);
 }

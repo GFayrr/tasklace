@@ -1,6 +1,6 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { ipcMain as electronIpcMain } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { customTheme, themeText } from '../../core/testing/custom-themes';
@@ -18,6 +18,7 @@ import {
 const system = vi.hoisted(() => ({
   window: null as object | null,
   chosen: { canceled: true, filePaths: [] as string[] },
+  answer: null as Promise<unknown> | null,
   asked: [] as unknown[][],
 }));
 
@@ -29,7 +30,7 @@ vi.mock('electron', async () => {
     dialog: {
       showOpenDialog: (...values: unknown[]) => {
         system.asked.push(values);
-        return Promise.resolve(system.chosen);
+        return system.answer ?? Promise.resolve(system.chosen);
       },
     },
   };
@@ -73,6 +74,7 @@ beforeEach(async () => {
   openProblem = '';
   OTHER.sent = [];
   system.window = null;
+  system.answer = null;
   system.asked = [];
   system.chosen = { canceled: true, filePaths: [] };
   ipcMain.handlers.clear();
@@ -119,6 +121,8 @@ function appearanceWith(changes: object = {}): object {
     refusedThemes: [],
     unreadThemes: 0,
     lostTheme: null,
+    isFolderUnread: false,
+    isChoiceUnread: false,
     ...changes,
   };
 }
@@ -199,7 +203,7 @@ describe('the theme chosen', () => {
       error: { code: 'READ_FAILED' },
     });
     expect(error.mock.calls).toEqual([
-      ['The theme harbour.tasklace-theme cannot be used, so it was not chosen.'],
+      ['The theme harbour.tasklace-theme cannot be used (NOT_A_THEME), so it was not chosen.'],
     ]);
     await expect(storedChoice()).rejects.toThrow('ENOENT');
   });
@@ -210,19 +214,121 @@ describe('the theme chosen', () => {
     await ask(IPC_CHANNELS.setThemeChoice, HARBOUR_CHOICE);
     await rm(join(themesFolder, HARBOUR_FILE));
     const places = { storePath, themesFolder };
-    expect(await readAppearance(places)).toEqual(appearanceWith({ lostTheme: HARBOUR_FILE }));
+    expect(await readAppearance(places)).toEqual(
+      appearanceWith({ lostTheme: { file: HARBOUR_FILE, isChoiceKept: false } }),
+    );
     expect(await ask(IPC_CHANNELS.appearance)).toEqual({
       ok: true,
-      value: appearanceWith({ lostTheme: HARBOUR_FILE }),
+      value: appearanceWith({ lostTheme: { file: HARBOUR_FILE, isChoiceKept: false } }),
     });
     expect(await storedChoice()).toEqual({ version: 1, theme: DEFAULT });
     expect(await ask(IPC_CHANNELS.appearance)).toEqual({ ok: true, value: appearanceWith() });
     expect(sources).toEqual(['dark', 'light', 'light']);
     expect(warn.mock.calls).toEqual([
       [
-        'The theme harbour.tasklace-theme can no longer be used, so Tasklace shows its default theme.',
+        'The theme harbour.tasklace-theme cannot be shown (MISSING), so Tasklace shows its default theme.',
       ],
     ]);
+  });
+});
+
+describe('a chosen theme that cannot be used for now', () => {
+  const KEPT = { file: HARBOUR_FILE, isChoiceKept: true };
+
+  it('gives way to Sand & Graphite while its file is wrong, and comes back once it is put right', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await putTheme(HARBOUR_FILE, themeText('Harbour'));
+    await ask(IPC_CHANNELS.setThemeChoice, HARBOUR_CHOICE);
+    await putTheme(HARBOUR_FILE, '{');
+    const lost = {
+      ok: true,
+      value: appearanceWith({
+        choice: HARBOUR_CHOICE,
+        refusedThemes: [{ fileName: HARBOUR_FILE, issue: { code: 'NOT_JSON' } }],
+        lostTheme: KEPT,
+      }),
+    };
+    expect(await ask(IPC_CHANNELS.appearance)).toEqual(lost);
+    expect(await ask(IPC_CHANNELS.appearance)).toEqual(lost);
+    expect(await storedChoice()).toEqual({ version: 1, theme: HARBOUR_CHOICE });
+    await putTheme(HARBOUR_FILE, themeText('Harbour'));
+    expect(await ask(IPC_CHANNELS.appearance)).toEqual({
+      ok: true,
+      value: appearanceWith({ choice: HARBOUR_CHOICE, customThemes: [HARBOUR] }),
+    });
+    expect(sources).toEqual(['dark', 'light', 'light', 'dark']);
+    const message =
+      'The theme harbour.tasklace-theme cannot be shown (NOT_JSON), so Tasklace shows its default theme.';
+    expect(warn.mock.calls).toEqual([[message], [message]]);
+  });
+
+  it('comes back too once the folder of themes can be read again', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await putTheme(HARBOUR_FILE, themeText('Harbour'));
+    await ask(IPC_CHANNELS.setThemeChoice, HARBOUR_CHOICE);
+    const aside = join(folder, 'aside');
+    await rename(themesFolder, aside);
+    await writeFile(themesFolder, 'a file in its place');
+    expect(await ask(IPC_CHANNELS.appearance)).toEqual({
+      ok: true,
+      value: appearanceWith({ choice: HARBOUR_CHOICE, lostTheme: KEPT, isFolderUnread: true }),
+    });
+    await rm(themesFolder);
+    await rename(aside, themesFolder);
+    expect(await ask(IPC_CHANNELS.appearance)).toEqual({
+      ok: true,
+      value: appearanceWith({ choice: HARBOUR_CHOICE, customThemes: [HARBOUR] }),
+    });
+    expect(warn.mock.calls).toEqual([
+      [
+        'The theme harbour.tasklace-theme cannot be shown (FOLDER_UNREAD), so Tasklace shows its default theme.',
+      ],
+    ]);
+    expect(error.mock.calls).toEqual([
+      ['The folder of themes could not be read:', expect.objectContaining({ code: 'ENOTDIR' })],
+    ]);
+  });
+
+  it('stays the choice when another theme is removed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await putTheme(HARBOUR_FILE, themeText('Harbour'));
+    await putTheme('other.tasklace-theme', themeText('Other'));
+    await ask(IPC_CHANNELS.setThemeChoice, HARBOUR_CHOICE);
+    await putTheme(HARBOUR_FILE, '{');
+    const refusedThemes = [{ fileName: HARBOUR_FILE, issue: { code: 'NOT_JSON' } }];
+    const shown = appearanceWith({ choice: HARBOUR_CHOICE, refusedThemes, lostTheme: KEPT });
+    expect(await ask(IPC_CHANNELS.removeTheme, 'other.tasklace-theme')).toEqual({
+      ok: true,
+      value: shown,
+    });
+    expect(await storedChoice()).toEqual({ version: 1, theme: HARBOUR_CHOICE });
+    expect(OTHER.sent.at(-1)).toEqual([IPC_CHANNELS.appearanceChanged, shown]);
+  });
+});
+
+describe('several requests at once', () => {
+  it('add two themes of the same file name one after the other, losing none', async () => {
+    const paths = ['first', 'second'].map((name) => join(folder, name, HARBOUR_FILE));
+    for (const path of paths) {
+      await mkdir(dirname(path));
+      await writeFile(path, themeText(basename(dirname(path))));
+    }
+    const adding = paths.map((path) => {
+      system.chosen = { canceled: false, filePaths: [path] };
+      return ask(IPC_CHANNELS.addTheme);
+    });
+    await Promise.all(adding);
+    expect(await readdir(themesFolder)).toEqual(['harbour 2.tasklace-theme', HARBOUR_FILE]);
+  });
+
+  it('still answer while the user has not chosen a file', async () => {
+    const answer = Promise.withResolvers<unknown>();
+    system.answer = answer.promise;
+    const adding = ask(IPC_CHANNELS.addTheme);
+    expect(await ask(IPC_CHANNELS.appearance)).toEqual({ ok: true, value: appearanceWith() });
+    answer.resolve({ canceled: true, filePaths: [] });
+    expect(await adding).toEqual({ ok: false, error: { code: 'CANCELLED' } });
   });
 });
 
@@ -285,6 +391,18 @@ describe('removing a theme', () => {
     expect(await ask(IPC_CHANNELS.removeTheme, 'other.tasklace-theme')).toEqual({
       ok: true,
       value: appearanceWith({ choice: HARBOUR_CHOICE, customThemes: [HARBOUR] }),
+    });
+  });
+
+  it('tells that the file of the theme chosen is gone when another is removed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await putTheme(HARBOUR_FILE, themeText('Harbour'));
+    await putTheme('other.tasklace-theme', themeText('Other'));
+    await ask(IPC_CHANNELS.setThemeChoice, HARBOUR_CHOICE);
+    await rm(join(themesFolder, HARBOUR_FILE));
+    expect(await ask(IPC_CHANNELS.removeTheme, 'other.tasklace-theme')).toEqual({
+      ok: true,
+      value: appearanceWith({ lostTheme: { file: HARBOUR_FILE, isChoiceKept: false } }),
     });
   });
 

@@ -1,19 +1,24 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import type { AppState } from '../app/app-state.svelte';
-  import type { AddedTheme } from '../app/appearance-state.svelte';
+  import { findContrastIssues, type ContrastIssue } from '../../core/theme/contrast';
   import { SAND_GRAPHITE } from '../../core/theme/sand-graphite';
   import type { Theme } from '../../core/theme/theme';
   import { OFFICIAL_THEMES, type ThemeChoice } from '../../core/theme/theme-choice';
   import type { CustomTheme, ThemeFileName } from '../../core/theme/theme-file';
   import { countMessage, fillMessage } from '../i18n/messages';
   import { applyTheme } from '../theme/theme';
-  import { contrastIssueText, refusedThemeText } from '../theme/theme-text';
+  import { appearanceProblemText, contrastIssueText, refusedThemeText } from '../theme/theme-text';
   import type { ThemeCardContent } from '../theme/theme-card';
   import ThemeCard from './ThemeCard.svelte';
   import type { ConfirmQuestion } from './confirm-question';
   import ConfirmDialog from './ConfirmDialog.svelte';
 
-  type WarnedTheme = Extract<AddedTheme, { readonly kind: 'added' }>;
+  interface WarnedTheme {
+    readonly title: string;
+    readonly contrastIssues: readonly ContrastIssue[];
+    readonly previous: ThemeChoice;
+  }
 
   const MAX_SHOWN_ISSUES = 4;
 
@@ -42,9 +47,10 @@
   let problem = $state<string | null>(null);
   let warned = $state.raw<WarnedTheme | null>(null);
   let busy = $state(false);
+  const isHardToRead = $derived(appearance.contrastIssues.length > 0);
   const question = $derived(warned === null ? null : contrastQuestion(warned));
 
-  /** Reads the folder of themes again each time the settings open, telling when the theme chosen can no longer be used. */
+  /** Reads the folder of themes again each time the settings open, telling when the theme chosen cannot be shown. */
   function followOpening(): void {
     $effect(() => {
       if (app.isTasklaceSettingsOpen) {
@@ -83,14 +89,14 @@
     });
   }
 
-  /** Asks whether to keep a theme just added whose colors are too close, naming the first pairs. */
-  function contrastQuestion({ name, contrastIssues }: WarnedTheme): ConfirmQuestion {
+  /** Asks whether to keep a theme just added or chosen whose colors are too close, naming the first pairs. */
+  function contrastQuestion({ title, contrastIssues }: WarnedTheme): ConfirmQuestion {
     const shown = contrastIssues
       .slice(0, MAX_SHOWN_ISSUES)
       .map((issue) => contrastIssueText(app.messages, app.locale, issue));
     const others = contrastIssues.length - shown.length;
     return {
-      title: fillMessage(customText.addedTitle, { name }),
+      title,
       body: customText.addedBody,
       details:
         others > 0 ? [...shown, fillMessage(customText.andMore, { count: String(others) })] : shown,
@@ -99,19 +105,39 @@
     };
   }
 
-  /** Reads the themes of this computer again, telling when the one chosen was lost. */
+  /** Reads the themes of this computer again, telling when the one chosen cannot be shown. */
   async function reload(): Promise<void> {
-    const lost = await appearance.load();
-    if (lost !== null) {
-      problem = fillMessage(customText.lost, { file: lost });
+    const isRead = await appearance.load();
+    problem = appearanceProblemText(app.messages, appearance, isRead);
+  }
+
+  /** Shows a theme, putting the card of the theme shown back when it could not be kept and reading the themes again when it cannot be used any more, and tells whether it shows. */
+  async function show(choice: ThemeChoice): Promise<boolean> {
+    picked = keyOf(choice);
+    try {
+      const outcome = await appearance.choose(choice);
+      problem = outcome === 'failed' ? text.themeNotKept : null;
+      if (outcome === 'unusable') {
+        await appearance.load();
+        problem = customText.unusable;
+      }
+      return outcome === 'kept';
+    } catch (error) {
+      app.reportUnexpectedError(error);
+      return false;
+    } finally {
+      picked = keyOf(appearance.choice);
     }
   }
 
-  /** Chooses a theme, putting the card of the theme shown back when this computer could not keep it. */
-  async function choose(choice: ThemeChoice): Promise<void> {
-    picked = keyOf(choice);
-    problem = (await appearance.choose(choice)) ? null : text.themeNotKept;
-    picked = keyOf(appearance.choice);
+  /** Chooses a theme, asking whether to keep a custom one whose colors are too close. */
+  async function choose({ choice, name }: ThemeCardContent): Promise<void> {
+    const previous = appearance.choiceShown;
+    const isShown = await show(choice);
+    const { contrastIssues } = appearance;
+    if (isShown && contrastIssues.length > 0) {
+      warned = { title: fillMessage(customText.chosenTitle, { name }), contrastIssues, previous };
+    }
   }
 
   /** Adds a theme from a file, asking whether to keep one whose colors are too close, and telling why one was not added. */
@@ -122,7 +148,13 @@
     }
     if (added.kind === 'added') {
       problem = null;
-      warned = added.contrastIssues.length > 0 ? added : null;
+      const { name, contrastIssues, previous } = added;
+      const title = fillMessage(customText.addedTitle, { name });
+      warned = contrastIssues.length > 0 ? { title, contrastIssues, previous } : null;
+      return;
+    }
+    if (added.kind === 'unchosen') {
+      problem = customText.notChosen;
       return;
     }
     problem =
@@ -131,14 +163,25 @@
         : customText.notAdded;
   }
 
-  /** Removes a custom theme, reading the themes again when it could not be, since its file may be gone all the same. */
+  /** Removes a custom theme, telling when the one chosen cannot be shown, and reading the themes again when it could not be removed, since its file may be gone all the same. */
   async function remove(file: ThemeFileName): Promise<void> {
     if (await appearance.remove(file)) {
-      problem = null;
+      problem = appearanceProblemText(app.messages, appearance, true);
       return;
     }
-    await appearance.load();
-    problem = customText.notRemoved;
+    const isRead = await appearance.load();
+    const lost = appearanceProblemText(app.messages, appearance, isRead);
+    problem = lost === null ? customText.notRemoved : `${customText.notRemoved} ${lost}`;
+  }
+
+  /** Removes the custom theme at a place of the list, then moves the focus to the button that takes its place, or to the last one, or to "Add a theme…" without any. */
+  async function removeAt(index: number, file: ThemeFileName, pressed: HTMLElement): Promise<void> {
+    const section = pressed.closest('section');
+    await run(() => remove(file));
+    await tick();
+    const buttons = [...(section?.querySelectorAll<HTMLElement>('.custom .link') ?? [])];
+    const next = buttons[Math.min(index, buttons.length - 1)];
+    (next ?? section?.querySelector<HTMLElement>('.files .add'))?.focus();
   }
 
   /** Opens the folder of themes, telling when it could not open. */
@@ -163,33 +206,50 @@
     applyTheme(SAND_GRAPHITE, element);
   }
 
-  /** Shows the theme shown before the one just added again, unless the question was already answered. */
+  /** Gives the choice of a theme the colors of the theme shown, or those of Sand & Graphite while its own are too close, so that there is always a way back that reads well. */
+  function keepReadable(element: HTMLElement): void {
+    applyTheme(isHardToRead ? SAND_GRAPHITE : app.theme, element);
+  }
+
+  /** Shows the theme shown before the one just added or chosen again, unless the question was already answered. */
   function goBack(): void {
     if (warned === null) {
       return;
     }
     const { previous } = warned;
     warned = null;
-    void choose(previous);
+    void show(previous);
   }
 </script>
 
-<section class="part" aria-labelledby="tasklace-appearance-title" {@attach followOpening}>
+<section
+  class={['part', { readable: isHardToRead }]}
+  aria-labelledby="tasklace-appearance-title"
+  {@attach followOpening}
+  {@attach keepReadable}
+>
   <h3 id="tasklace-appearance-title">{text.appearanceHeading}</h3>
   <div class="themes" role="radiogroup" aria-labelledby="tasklace-appearance-title">
     {#each officialCards as card (card.key)}
-      <ThemeCard {card} chosen={picked === card.key} choose={() => void choose(card.choice)} />
+      <ThemeCard {card} chosen={picked === card.key} choose={() => void choose(card)} />
     {/each}
-    {#each appearance.customThemes as theme (theme.fileName)}
+    {#each appearance.customThemes as theme, index (theme.fileName)}
       {@const card = customCard(theme)}
       <div class="custom">
-        <ThemeCard {card} chosen={picked === card.key} choose={() => void choose(card.choice)} />
+        <ThemeCard {card} chosen={picked === card.key} choose={() => void choose(card)} />
+        {#if findContrastIssues(theme.colors).length > 0}
+          <p class="hard-to-read">{customText.hardToRead}</p>
+        {/if}
         <button
           type="button"
           class="link"
-          aria-label={fillMessage(customText.removeNamed, { name: theme.name })}
+          aria-label={fillMessage(customText.removeNamed, {
+            name: theme.name,
+            file: theme.fileName,
+          })}
           disabled={busy}
-          onclick={() => void run(() => remove(theme.fileName))}>{customText.remove}</button
+          onclick={(event) => void removeAt(index, theme.fileName, event.currentTarget)}
+          >{customText.remove}</button
         >
       </div>
     {/each}
@@ -199,12 +259,15 @@
     <button type="button" class="button" disabled={busy} onclick={() => void run(openFolder)}
       >{customText.openFolder}</button
     >
-    <button type="button" class="button" disabled={busy} onclick={() => void run(add)}
+    <button type="button" class="button add" disabled={busy} onclick={() => void run(add)}
       >{customText.add}</button
     >
   </div>
   {#if problem !== null}
     <p class="problem" role="alert">{problem}</p>
+  {/if}
+  {#if appearance.isFolderUnread}
+    <p class="refused">{customText.folderNotRead}</p>
   {/if}
   {#each appearance.refusedThemes as refused (refused.fileName)}
     <p class="refused">{refusedThemeText(app.messages, refused)}</p>
@@ -234,6 +297,12 @@
     border-top: 1px solid var(--color-border);
   }
 
+  .part.readable {
+    padding: var(--space-3);
+    color: var(--color-text);
+    background: var(--color-surface);
+  }
+
   h3 {
     margin: 0;
     font-size: 14px;
@@ -256,6 +325,13 @@
     display: grid;
     align-content: start;
     gap: 2px;
+  }
+
+  .hard-to-read {
+    margin: 0;
+    padding: 0 var(--space-2);
+    font-size: 12px;
+    color: var(--color-warning);
   }
 
   .link {

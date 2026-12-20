@@ -93,6 +93,7 @@ import {
 import type { ZoomLevel } from '../plan/time-scale';
 import type { Scheduler, ScheduleListener } from '../schedule/scheduler';
 import type { Theme } from '../../core/theme/theme';
+import { appearanceProblemText } from '../theme/theme-text';
 import { AppearanceState, type ColorSchemeQuery } from './appearance-state.svelte';
 import { SettingsPanel } from './settings-panel.svelte';
 import { nextPaint } from './next-paint';
@@ -428,11 +429,11 @@ export class AppState {
     });
   }
 
-  /** Reads the theme chosen on this computer before the interface shows, telling the user when it can no longer be used. */
+  /** Reads the theme chosen on this computer before the interface shows, telling the user when it cannot be shown. */
   async loadAppearance(): Promise<void> {
-    const lost = await this.appearance.load();
-    if (lost !== null) {
-      const text = fillMessage(this.messages.tasklace.customThemes.lost, { file: lost });
+    const isRead = await this.appearance.load();
+    const text = appearanceProblemText(this.messages, this.appearance, isRead);
+    if (text !== null) {
       this.#notify('warning', text, null, true);
     }
   }

@@ -5,7 +5,7 @@ import { ipcMain as electronIpcMain } from 'electron';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IPC_CHANNELS } from '../../preload/bridge-contract';
 import type { FakeIpcMain } from '../testing/fake-electron';
-import { themeText } from '../../core/testing/custom-themes';
+import { customTheme, themeText } from '../../core/testing/custom-themes';
 import { readAppearance, registerAppearanceHandlers } from './appearance-service';
 
 const broken = vi.hoisted(() => ({
@@ -13,6 +13,7 @@ const broken = vi.hoisted(() => ({
   write: null as Error | null,
   stored: '',
   chosen: '',
+  written: [] as string[],
 }));
 
 vi.mock('electron', async () => {
@@ -36,7 +37,13 @@ vi.mock('../stored-files', async (importOriginal) => {
 });
 
 vi.mock('../safe-write', () => ({
-  writeFileSafely: () => (broken.write === null ? Promise.resolve() : Promise.reject(broken.write)),
+  writeFileSafely: (_path: string, content: string | Uint8Array) => {
+    if (broken.write !== null) {
+      return Promise.reject(broken.write);
+    }
+    broken.written.push(content.toString());
+    return Promise.resolve();
+  },
 }));
 
 const ipcMain = electronIpcMain as unknown as FakeIpcMain;
@@ -47,7 +54,10 @@ const DEFAULT_APPEARANCE = {
   refusedThemes: [],
   unreadThemes: 0,
   lostTheme: null,
+  isFolderUnread: false,
+  isChoiceUnread: false,
 };
+const CUSTOM_CHOICE = { kind: 'custom', file: 'a.tasklace-theme' };
 let sources: string[] = [];
 let themesFolder = '';
 
@@ -61,6 +71,7 @@ beforeEach(async () => {
   broken.stored = '';
   broken.read = null;
   broken.write = null;
+  broken.written = [];
   sources = [];
   ipcMain.handlers.clear();
   registerAppearanceHandlers({
@@ -90,8 +101,10 @@ describe('the theme when the disk fails', () => {
   it('gives Sand & Graphite when the store cannot be read, and logs why', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     broken.read = systemError('EACCES');
-    expect(await readAppearance({ storePath: STORE, themesFolder })).toEqual(DEFAULT_APPEARANCE);
-    expect(await ask(IPC_CHANNELS.appearance)).toEqual({ ok: true, value: DEFAULT_APPEARANCE });
+    const unread = { ...DEFAULT_APPEARANCE, isChoiceUnread: true };
+    expect(await readAppearance({ storePath: STORE, themesFolder })).toEqual(unread);
+    expect(await ask(IPC_CHANNELS.appearance)).toEqual({ ok: true, value: unread });
+    expect(broken.written).toEqual([]);
     expect(error.mock.calls).toEqual([
       ['The appearance settings could not be read:', broken.read],
       ['The appearance settings could not be read:', broken.read],
@@ -127,16 +140,21 @@ describe('the theme when the disk fails', () => {
 
   it('still tells of a lost theme when the default one cannot be kept in its place', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const file = 'gone.tasklace-theme';
     broken.stored = JSON.stringify({ version: 1, theme: { kind: 'custom', file } });
     broken.write = systemError('EROFS');
     expect(await ask(IPC_CHANNELS.appearance)).toEqual({
       ok: true,
-      value: { ...DEFAULT_APPEARANCE, lostTheme: file },
+      value: { ...DEFAULT_APPEARANCE, lostTheme: { file, isChoiceKept: false } },
     });
     expect(error.mock.calls).toEqual([
       ['The appearance settings could not be written:', broken.write],
+    ]);
+    expect(warn.mock.calls).toEqual([
+      [
+        'The theme gone.tasklace-theme cannot be shown (MISSING), so Tasklace shows its default theme.',
+      ],
     ]);
   });
 
@@ -158,25 +176,58 @@ describe('the theme when the disk fails', () => {
     await rm(outside, { recursive: true, force: true });
   });
 
-  it('tells a theme copied that could not be kept as the one chosen', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('tells a theme copied that could not be kept as the one chosen, which stays in the list', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const outside = await mkdtemp(join(tmpdir(), 'tasklace-appearance-outside-'));
     broken.chosen = join(outside, 'a.tasklace-theme');
     await writeFile(broken.chosen, themeText('A'));
     await writeFile(join(themesFolder, 'a.tasklace-theme'), themeText('A'));
     broken.write = systemError('EROFS');
     expect(await ask(IPC_CHANNELS.addTheme)).toEqual({
-      ok: false,
-      error: { code: 'WRITE_FAILED' },
+      ok: true,
+      value: {
+        kind: 'unchosen',
+        appearance: { ...DEFAULT_APPEARANCE, customThemes: [customTheme('a.tasklace-theme', 'A')] },
+      },
     });
-    expect(sources).toEqual([]);
+    expect(sources).toEqual(['light']);
+    expect(error.mock.calls).toEqual([
+      ['The appearance settings could not be written:', broken.write],
+    ]);
     await rm(outside, { recursive: true, force: true });
   });
 
-  it('shows no custom theme while the system cannot read their folder', async () => {
+  it('removes a theme even when the default one cannot be kept in its place, telling that it is gone', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    broken.stored = JSON.stringify({ version: 1, theme: CUSTOM_CHOICE });
+    broken.write = systemError('EROFS');
+    expect(await ask(IPC_CHANNELS.removeTheme, CUSTOM_CHOICE.file)).toEqual({
+      ok: true,
+      value: {
+        ...DEFAULT_APPEARANCE,
+        lostTheme: { file: CUSTOM_CHOICE.file, isChoiceKept: false },
+      },
+    });
+  });
+
+  it('never writes a choice it could not read when another theme is removed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    broken.read = systemError('EACCES');
+    expect(await ask(IPC_CHANNELS.removeTheme, CUSTOM_CHOICE.file)).toEqual({
+      ok: true,
+      value: { ...DEFAULT_APPEARANCE, isChoiceUnread: true },
+    });
+    expect(broken.written).toEqual([]);
+  });
+
+  it('shows no custom theme while the system cannot read their folder', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const places = { storePath: STORE, themesFolder: join(themesFolder, 'a.txt') };
     await writeFile(places.themesFolder, 'a file in its place');
-    expect(await readAppearance(places)).toEqual(DEFAULT_APPEARANCE);
+    expect(await readAppearance(places)).toEqual({ ...DEFAULT_APPEARANCE, isFolderUnread: true });
+    expect(error.mock.calls).toEqual([
+      ['The folder of themes could not be read:', expect.objectContaining({ code: 'ENOTDIR' })],
+    ]);
   });
 });

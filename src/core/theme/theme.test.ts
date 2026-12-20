@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { contrastRatio, findContrastIssues, isDarkTheme, isThemeHexColor } from './contrast';
+import {
+  CONTRAST_PAIRS,
+  contrastRatio,
+  findContrastIssues,
+  isDarkTheme,
+  isThemeHexColor,
+} from './contrast';
 import { GRAPHITE } from './graphite';
 import { SAND_GRAPHITE } from './sand-graphite';
 import { THEME_COLORS, type Theme } from './theme';
@@ -49,9 +55,55 @@ describe('findContrastIssues', () => {
   it('names each pair that is too pale, with its ratio', () => {
     const pale: Theme = { ...SAND_GRAPHITE, textSecondary: '#B0ACA5' };
     const issues = findContrastIssues(pale);
-    expect(issues.map((issue) => issue.background)).toEqual(['background', 'surface', 'panel']);
-    expect(issues.every((issue) => issue.foreground === 'textSecondary')).toBe(true);
-    expect(issues.every((issue) => issue.ratio < issue.minimum)).toBe(true);
+    expect(
+      issues.map(({ foreground, background, ratio, minimum }) => [
+        foreground,
+        background,
+        ratio.toFixed(2),
+        minimum,
+      ]),
+    ).toEqual([
+      ['textSecondary', 'background', '2.09', 4.5],
+      ['textSecondary', 'surface', '2.26', 4.5],
+      ['textSecondary', 'panel', '1.91', 4.5],
+      ['textSecondary', 'selection', '1.83', 4.5],
+    ]);
+  });
+
+  it('measures every pair of colors the interface puts together, 4.5 for what is read and 3 for what is only seen', () => {
+    /** Writes the pairs held to one minimum as texts. */
+    const pairsOf = (minimum: number) =>
+      CONTRAST_PAIRS.filter((pair) => pair.minimum === minimum)
+        .map((pair) => `${pair.foreground} on ${pair.background}`)
+        .sort();
+    expect(pairsOf(4.5)).toEqual([
+      'actionText on action',
+      'actionText on actionHover',
+      'actionText on error',
+      'error on selection',
+      'error on surface',
+      'focus on background',
+      'focus on surface',
+      'success on surface',
+      'text on background',
+      'text on nonWorking',
+      'text on panel',
+      'text on selection',
+      'text on surface',
+      'textSecondary on background',
+      'textSecondary on panel',
+      'textSecondary on selection',
+      'textSecondary on surface',
+      'warning on selection',
+      'warning on surface',
+    ]);
+    expect(pairsOf(3)).toEqual([
+      'action on background',
+      'bar on nonWorking',
+      'bar on surface',
+      'error on nonWorking',
+    ]);
+    expect(pairsOf(4.5).length + pairsOf(3).length).toBe(CONTRAST_PAIRS.length);
   });
 });
 

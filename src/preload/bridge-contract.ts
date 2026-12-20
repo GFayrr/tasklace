@@ -92,16 +92,24 @@ export interface UpdateSettings {
   readonly checkForNewVersions: boolean;
 }
 
+export interface LostTheme {
+  readonly file: ThemeFileName;
+  readonly isChoiceKept: boolean;
+}
+
 export interface Appearance {
   readonly choice: ThemeChoice;
   readonly customThemes: readonly CustomTheme[];
   readonly refusedThemes: readonly RefusedTheme[];
   readonly unreadThemes: number;
-  readonly lostTheme: ThemeFileName | null;
+  readonly lostTheme: LostTheme | null;
+  readonly isFolderUnread: boolean;
+  readonly isChoiceUnread: boolean;
 }
 
 export type ThemeAddition =
   | { readonly kind: 'added'; readonly file: ThemeFileName; readonly appearance: Appearance }
+  | { readonly kind: 'unchosen'; readonly appearance: Appearance }
   | { readonly kind: 'refused'; readonly refused: RefusedTheme };
 
 export const UNREADABLE_OUTSIDE = ['file', 'link', 'newerLink'] as const;

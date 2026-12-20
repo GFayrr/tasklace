@@ -16,7 +16,7 @@ import {
   logWorkerErrors,
   type LogConsole,
   type LogFile,
-  writeLogBeforeQuitting,
+  finishBeforeQuitting,
 } from './log-file';
 import { FakeWebContents } from './testing/fake-electron';
 
@@ -209,22 +209,34 @@ describe('logWorkerErrors', () => {
   });
 });
 
-describe('writeLogBeforeQuitting', () => {
-  it('holds the end of the application until the log has written what it was given, then ends it at once', async () => {
+describe('finishBeforeQuitting', () => {
+  it('holds the end of the application until the last work has ended, then until the log has written what it was given, then ends it at once', async () => {
     const listeners: ((event: { preventDefault: () => void }) => void)[] = [];
     let exits = 0;
     let release: () => void = () => undefined;
     const written = new Promise<void>((resolve) => {
       release = resolve;
     });
-    writeLogBeforeQuitting(
+    const steps: string[] = [];
+    let endWork: () => void = () => undefined;
+    const work = new Promise<void>((resolve) => {
+      endWork = resolve;
+    });
+    finishBeforeQuitting(
       {
         on: (_event, listener) => listeners.push(listener),
         exit: () => {
           exits += 1;
         },
       },
-      { write: () => undefined, written: () => written },
+      () => work,
+      {
+        write: () => undefined,
+        written: () => {
+          steps.push('log');
+          return written;
+        },
+      },
     );
     let held = false;
     for (const listener of listeners) {
@@ -234,10 +246,15 @@ describe('writeLogBeforeQuitting', () => {
         },
       });
     }
-    expect([held, exits]).toEqual([true, 0]);
+    /** Lets the event loop turn once. */
+    const turn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+    await turn();
+    expect([held, steps, exits]).toEqual([true, [], 0]);
+    endWork();
+    await turn();
+    expect([steps, exits]).toEqual([['log'], 0]);
     release();
-    await written;
-    await Promise.resolve();
+    await turn();
     expect(exits).toBe(1);
   });
 });
