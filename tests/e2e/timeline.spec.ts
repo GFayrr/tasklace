@@ -17,7 +17,7 @@ import {
 } from '../../src/core/testing/project-builder';
 import { zlibCompressor } from '../../src/main/zlib-compressor';
 import { buildLargeProject } from '../fixtures/large-project';
-import { closeDiscarding, launchApplication } from './application';
+import { closeDiscarding, expectStarted, launchApplication } from './application';
 import { answerDialogs } from './dialogs';
 
 const DISPLAYED_FRAME_INTERVAL_LIMIT_MS = 1_000 / 30;
@@ -118,7 +118,7 @@ test.beforeEach(async () => {
   application = await launchApplication(userData);
   page = await application.firstWindow();
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(page.locator('#app')).toHaveAttribute('data-started', 'true');
+  await expectStarted(page);
 });
 
 test.afterEach(async () => {

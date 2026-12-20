@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import english from '../../src/renderer/locales/en.json' with { type: 'json' };
-import { closeDiscarding, launchApplication } from './application';
+import { closeDiscarding, expectStarted, launchApplication } from './application';
 import { startTcpRelay, type TcpRelay } from '../../src/main/testing/tcp-relay';
 import { writeRelayCertificate } from '../../src/main/testing/test-certificate';
 import { picture } from './pictures';
@@ -103,7 +103,7 @@ async function launch(relay: RunningRelay, userData?: string): Promise<Instance>
   });
   const page = await application.firstWindow();
   await page.setViewportSize({ width: 1440, height: 800 });
-  await expect(page.locator('#app')).toHaveAttribute('data-started', 'true');
+  await expectStarted(page);
   const instance = { application, page, userData: folder };
   instances.push(instance);
   return instance;

@@ -7,6 +7,7 @@ import {
   type Page,
 } from '@playwright/test';
 
+const START_LIMIT_MS = 30_000;
 const SAVE_LIMIT_MS = 32_768;
 const CLOSE_LIMIT_MS = 15_000;
 const PROBE_LIMIT_MS = 1_000;
@@ -40,6 +41,13 @@ export async function launchApplication(
     throw error;
   }
   return application;
+}
+
+/** Waits until the interface of a page has started, leaving room for the first launch on a slow Windows computer, which reads the whole of Electron for the first time. */
+export async function expectStarted(page: Page): Promise<void> {
+  await expect(page.locator('#app')).toHaveAttribute('data-started', 'true', {
+    timeout: START_LIMIT_MS,
+  });
 }
 
 /** Waits until the status says that everything is saved, leaving room for a save that retries its file and its local copy on a slow Windows computer. */

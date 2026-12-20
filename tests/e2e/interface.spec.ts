@@ -6,7 +6,7 @@ import { encodeTasklaceFile } from '../../src/core/file/tasklace-file';
 import { createSharedDocument } from '../../src/core/shared/shared-document';
 import { link, project, TEST_DOCUMENT_ID, workTask } from '../../src/core/testing/project-builder';
 import { zlibCompressor } from '../../src/main/zlib-compressor';
-import { closeDiscarding, launchApplication } from './application';
+import { closeDiscarding, expectStarted, launchApplication } from './application';
 import { addTaskButton } from './table';
 import { answerDialogs } from './dialogs';
 
@@ -38,7 +38,7 @@ test.beforeEach(async () => {
       policyViolations.push(message.text());
     }
   });
-  await expect(page.locator('#app')).toHaveAttribute('data-started', 'true');
+  await expectStarted(page);
 });
 
 test.afterEach(async () => {

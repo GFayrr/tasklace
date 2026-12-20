@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test';
-import { closeDiscarding, launchApplication } from './application';
+import { closeDiscarding, expectStarted, launchApplication } from './application';
 import { addTask as addTaskIn, taskRow, typeInCell as typeInCellOf } from './table';
 
 import { paleColor } from '../../src/renderer/plan/tag-styles';
@@ -28,7 +28,7 @@ test.beforeEach(async () => {
   application = await launchApplication(userData);
   page = await application.firstWindow();
   await page.setViewportSize({ width: 1440, height: 800 });
-  await expect(page.locator('#app')).toHaveAttribute('data-started', 'true');
+  await expectStarted(page);
   await page.clock.setFixedTime(FIXED_NOW);
   await page.getByRole('button', { name: /New project/ }).click();
   today = new Date(await page.evaluate(() => Date.now()));

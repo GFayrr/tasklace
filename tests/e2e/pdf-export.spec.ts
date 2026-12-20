@@ -17,7 +17,7 @@ import {
 } from '../../src/core/testing/project-builder';
 import { zlibCompressor } from '../../src/main/zlib-compressor';
 import { buildPdfSample } from '../fixtures/pdf-samples';
-import { closeDiscarding, launchApplication } from './application';
+import { closeDiscarding, expectStarted, launchApplication } from './application';
 import { answerDialogs } from './dialogs';
 import { readPdfTexts } from './pdf-texts';
 
@@ -92,7 +92,7 @@ test.beforeEach(async () => {
   application = await launchApplication(userData);
   page = await application.firstWindow();
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.locator('#app')).toHaveAttribute('data-started', 'true');
+  await expectStarted(page);
   const path = join(folder, 'Thesis.tasklace');
   await writeFile(
     path,
