@@ -18,7 +18,7 @@ import {
 } from '../../src/core/testing/project-builder';
 import { readIndexText } from '../../src/main/local-copies';
 import { zlibCompressor } from '../../src/main/zlib-compressor';
-import { closeDiscarding, expectAllSaved, launchApplication } from './application';
+import { closeDiscarding, expectAllSaved, expectStarted, launchApplication } from './application';
 import { addTaskButton } from './table';
 import { answerDialogs, askedQuestion, suggestedPath } from './dialogs';
 
@@ -242,7 +242,7 @@ async function projectNameIn(path: string): Promise<string | null> {
 test('saves a changed project to its file and its local copy a little after the change', async () => {
   const path = join(folder, 'Plan.tasklace');
   await writeSampleProject(path);
-  await expect(page.locator('#app')).toHaveAttribute('data-started', 'true');
+  await expectStarted(page);
   await answerDialogs(application, { open: path });
   await page.getByRole('button', { name: /^Open…/ }).click();
   const field = page.getByRole('textbox', { name: 'Project name' });

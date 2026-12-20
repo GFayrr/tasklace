@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { closeDiscarding, launchApplication } from './application';
+import { closeDiscarding, expectStarted, launchApplication } from './application';
 
 const SECOND_LAUNCH_LIMIT_MS = 20_000;
 
@@ -16,7 +16,7 @@ test.beforeEach(async () => {
   userData = await mkdtemp(join(tmpdir(), 'tasklace-e2e-single-'));
   application = await launchApplication(userData);
   page = await application.firstWindow();
-  await expect(page.locator('#app')).toHaveAttribute('data-started', 'true');
+  await expectStarted(page);
 });
 
 test.afterEach(async () => {

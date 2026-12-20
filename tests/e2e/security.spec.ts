@@ -1,5 +1,5 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { closeDiscarding, launchApplication } from './application';
+import { closeDiscarding, expectStarted, launchApplication } from './application';
 
 const ENTRY_URL = 'app://tasklace/index.html';
 const FOREIGN_URL = 'https://example.com/';
@@ -19,7 +19,7 @@ test.afterEach(async () => {
 
 test('loads the interface from the application scheme, its own script running', async () => {
   expect(page.url()).toBe(ENTRY_URL);
-  await expect(page.locator('#app')).toHaveAttribute('data-started', 'true');
+  await expectStarted(page);
 });
 
 test('gives the page no access to Node.js', async () => {

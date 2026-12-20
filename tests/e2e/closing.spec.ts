@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import english from '../../src/renderer/locales/en.json' with { type: 'json' };
-import { closeDiscarding, expectAllSaved, launchApplication } from './application';
+import { closeDiscarding, expectAllSaved, expectStarted, launchApplication } from './application';
 import { answerDialogs, answerQuestions, askedDetails, suggestedPath } from './dialogs';
 
 let folder: string;
@@ -24,7 +24,7 @@ test.beforeEach(async () => {
   userData = await mkdtemp(join(tmpdir(), 'tasklace-e2e-data-'));
   application = await launchApplication(userData);
   page = await application.firstWindow();
-  await expect(page.locator('#app')).toHaveAttribute('data-started', 'true');
+  await expectStarted(page);
   await page.getByRole('button', { name: /New project/ }).click();
 });
 
@@ -165,9 +165,16 @@ async function crashReport(): Promise<string> {
   return `events: ${JSON.stringify(events)}; log: ${log}`;
 }
 
+/** Waits for the answers to all Playwright asked the page, first the end of the trace, then its last pictures, since Playwright 1.63 fails a test with “Assertion error” when an answer follows a crash. */
+async function waitForQuietPage(): Promise<void> {
+  await page.evaluate(() => undefined);
+  await page.evaluate(() => undefined);
+}
+
 /** Kills the process of the page of the window, as the system would, without waiting for what follows since the main process may quit at once, asking the page to crash itself having left it hanging on the Linux runners of the CI. */
 async function crashPage(): Promise<void> {
   await recordCrashEvents();
+  await waitForQuietPage();
   await application.evaluate(({ BrowserWindow }) => {
     const pageProcess = BrowserWindow.getAllWindows()[0]?.webContents.getOSProcessId();
     if (pageProcess !== undefined) {
