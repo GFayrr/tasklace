@@ -33,7 +33,7 @@ How long the relay keeps encrypted plans, and what it records about connections,
 ## What stays on your computer
 
 - Your projects, their local copies and the list of recent projects.
-- Your settings: your name for shared plans, the address of your relay, and your choices about files and new versions.
+- Your settings: your name for shared plans, the address of your relay, your choices about files and new versions, and your theme with the custom themes you added.
 - Plans joined through a relay, and changes kept apart in a copy of your own.
 - The links of plans shared through a relay, encrypted with the protected storage of your system, or not kept at all when your system has none.
 - The log of errors, which helps to find the cause of a problem. Tasklace never sends it anywhere. If you add it to a bug report, read it first: it may name your files or plans.

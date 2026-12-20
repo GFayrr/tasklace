@@ -2,6 +2,7 @@
   import type { AppState } from '../app/app-state.svelte';
   import { commandOf, type Command } from '../app/shortcuts';
   import { fillMessage } from '../i18n/messages';
+  import { applyTheme } from '../theme/theme';
   import ClosePrompt from './ClosePrompt.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import ConflictList from './ConflictList.svelte';
@@ -21,6 +22,10 @@
   import Workspace from './Workspace.svelte';
 
   let { app }: { app: AppState } = $props();
+
+  $effect.pre(() => {
+    applyTheme(app.theme, document.documentElement);
+  });
 
   const SETTINGS_COMMANDS: readonly Command[] = ['undo', 'redo'];
 

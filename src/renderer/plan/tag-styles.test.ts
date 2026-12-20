@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Tag } from '../../core/model/project';
 import { project, testId } from '../../core/testing/project-builder';
-import { paleColor, tagStylesOf } from './tag-styles';
+import { GRAPHITE } from '../../core/theme/graphite';
+import { SAND_GRAPHITE } from '../../core/theme/sand-graphite';
+import { paleColor, paleOn, tagStylesOf } from './tag-styles';
 
 const DESIGN: Tag = {
   id: testId('design'),
@@ -17,11 +19,10 @@ const NEAR: Tag = {
 };
 
 describe('tagStylesOf', () => {
-  it('gives every tag its color, its pale color and a pattern for a tag too close to another', () => {
+  it('gives every tag its color and a pattern for a tag too close to another', () => {
     const styles = tagStylesOf(project([], [], { tags: [DESIGN, NEAR] }));
     expect(styles.get(testId('design'))).toEqual({
       color: '#3366AA',
-      pale: paleColor('#3366AA'),
       pattern: null,
       isDistinguishable: true,
     });
@@ -73,5 +74,21 @@ describe('paleColor', () => {
     expect(paleColor('#000000', 0.5)).toBe('#808080');
     expect(paleColor('#FFFFFF')).toBe('#ffffff');
     expect(paleColor('#3366AA', 0)).toBe('#3366aa');
+  });
+});
+
+describe('paleColor on a ground', () => {
+  it('mixes a color with the ground given', () => {
+    expect(paleColor('#FFFFFF', 0.5, '#000000')).toBe('#808080');
+    expect(paleColor('#3366AA', 1, '#1B1A18')).toBe('#1b1a18');
+  });
+});
+
+describe('paleOn', () => {
+  it('mixes a color with the surface of a theme, white on Sand & Graphite and dark on Graphite', () => {
+    expect(paleOn(SAND_GRAPHITE, '#3366AA')).toBe(paleColor('#3366AA'));
+    expect(paleOn(GRAPHITE, '#3366AA')).toBe(paleColor('#3366AA', 0.55, GRAPHITE.surface));
+    expect(paleOn(GRAPHITE, '#3366AA', 0.92)).toBe(paleColor('#3366AA', 0.92, GRAPHITE.surface));
+    expect(paleOn(GRAPHITE, '#3366AA')).toBe(paleColor('#3366AA', 0.55, GRAPHITE.surface));
   });
 });

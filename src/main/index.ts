@@ -6,10 +6,12 @@ import {
   BrowserWindow,
   clipboard,
   dialog,
+  nativeTheme,
   net,
   protocol,
   safeStorage,
   session,
+  shell,
 } from 'electron';
 import {
   APP_ENTRY_URL,
@@ -29,6 +31,7 @@ import { runInFileWorker, startFileWorker } from './file-worker-client';
 import { createTrustCheck } from './ipc-trust';
 import {
   forgetWindowProject,
+  recentProjectsWritten,
   registerProjectFileHandlers,
   windowDocumentOf,
   windowProjectKind,
@@ -52,9 +55,15 @@ import {
   logPageMessages,
   logProcessErrors,
   logWorkerErrors,
-  writeLogBeforeQuitting,
+  finishBeforeQuitting,
 } from './log-file';
 import { createMainWindow, createPrintWindow } from './window';
+import {
+  readAppearance,
+  registerAppearanceHandlers,
+  themeSourceOf,
+} from './appearance/appearance-service';
+import { themeOfChoice } from '../core/theme/theme-choice';
 import { registerUpdateHandlers } from './updates/update-service';
 import { createOutsideRequests, type OutsideRequests } from './outside-request';
 import { createFileAssociations } from './platform/file-associations';
@@ -75,6 +84,8 @@ const LOG_FOLDER = 'logs';
 const RELAY_LINK_STORE = 'relay-links.json';
 const UPDATE_SETTINGS_STORE = 'update-check.json';
 const SETUP_STORE = 'setup.json';
+const APPEARANCE_STORE = 'appearance.json';
+const THEMES_FOLDER = 'themes';
 const FILE_ICON = 'tasklace-file.ico';
 const log = createLogFile(
   join(app.getPath('userData'), LOG_FOLDER),
@@ -84,7 +95,7 @@ const log = createLogFile(
 captureConsole(console, log);
 logProcessErrors(process);
 logChildProcessesGone(app);
-writeLogBeforeQuitting(app, log);
+finishBeforeQuitting(app, recentProjectsWritten, log);
 
 protocol.registerSchemesAsPrivileged([
   { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
@@ -111,8 +122,8 @@ if (app.requestSingleInstanceLock()) {
   app.quit();
 }
 
-/** Protects the session, serves the interface and the pages printed to PDF, answers the bridge and opens the window, which saves its project before closing. */
-function start(): void {
+/** Protects the session, serves the interface and the pages printed to PDF, answers the bridge and opens the window in the colors of the theme chosen, the window saving its project before closing. */
+async function start(): Promise<void> {
   hardenSession(session.defaultSession, policy);
   keepSpellCheckingLocal(process.platform, session.defaultSession);
   const printPages = createPrintPageStore();
@@ -181,8 +192,31 @@ function start(): void {
     copy: thisCopy(),
     setCheck: updates.setCheck,
   });
+  const appearancePlaces = {
+    storePath: join(app.getPath('userData'), APPEARANCE_STORE),
+    themesFolder: join(app.getPath('userData'), THEMES_FOLDER),
+  };
+  registerAppearanceHandlers({
+    assertTrusted,
+    ...appearancePlaces,
+    setThemeSource: (source) => {
+      nativeTheme.themeSource = source;
+    },
+    otherPages: (sender) =>
+      BrowserWindow.getAllWindows()
+        .map((each) => each.webContents)
+        .filter((contents) => contents !== sender),
+    moveToTrash: (path) => shell.trashItem(path),
+    openFolder: (path) => shell.openPath(path),
+  });
+  const { choice, customThemes } = await readAppearance(appearancePlaces);
+  nativeTheme.themeSource = themeSourceOf(choice, customThemes);
   installApplicationMenu(process.platform);
-  const window = createMainWindow(preloadPath, iconPath);
+  const window = createMainWindow(
+    preloadPath,
+    iconPath,
+    themeOfChoice(choice, nativeTheme.shouldUseDarkColors, customThemes).background,
+  );
   logPageMessages(window.webContents, log);
   flushBeforeClosing(
     window,

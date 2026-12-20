@@ -7,23 +7,35 @@ import {
   INTERFACE_MINIMUM_RATIO,
   isThemeHexColor,
   TEXT_MINIMUM_RATIO,
-} from './contrast';
-import { PERSON_COLORS, personColorOf } from './person-colors';
-import { SAND_GRAPHITE } from './sand-graphite';
+} from '../../core/theme/contrast';
+import { GRAPHITE } from '../../core/theme/graphite';
+import { SAND_GRAPHITE } from '../../core/theme/sand-graphite';
+import {
+  PERSON_COLORS,
+  PERSON_COLORS_ON_DARK,
+  personColorOf,
+  personColorVariable,
+  personPaletteOf,
+} from './person-colors';
 
 const MIN_PERSON_COLOR_DISTANCE = 9;
 
-describe('the colors of people', () => {
+describe.each([
+  ['Sand & Graphite', SAND_GRAPHITE],
+  ['Graphite', GRAPHITE],
+])('the colors of people on %s', (_name, theme) => {
+  const palette = personPaletteOf(theme);
+
   it('gives one color to each place of the palette of people, written as six hexadecimal digits', () => {
-    expect(PERSON_COLORS.length).toBe(PARTICIPANT_COLOR_COUNT);
-    expect(PERSON_COLORS.every(isThemeHexColor)).toBe(true);
+    expect(palette.colors.length).toBe(PARTICIPANT_COLOR_COUNT);
+    expect(palette.colors.every(isThemeHexColor)).toBe(true);
   });
 
-  it('keeps white initials readable on each color, and each color visible on the surfaces of the theme', () => {
-    const tooPale = PERSON_COLORS.filter(
+  it('keeps the initials readable on each color, and each color visible on the surfaces of the theme', () => {
+    const tooPale = palette.colors.filter(
       (color) =>
-        contrastRatio(SAND_GRAPHITE.actionText, color) < TEXT_MINIMUM_RATIO ||
-        [SAND_GRAPHITE.background, SAND_GRAPHITE.surface, SAND_GRAPHITE.selection].some(
+        contrastRatio(palette.initials, color) < TEXT_MINIMUM_RATIO ||
+        [theme.background, theme.surface, theme.selection].some(
           (surface) => contrastRatio(color, surface) < INTERFACE_MINIMUM_RATIO,
         ),
     );
@@ -31,17 +43,31 @@ describe('the colors of people', () => {
   });
 
   it('keeps every two colors of people apart, and none equal to a color of the tags', () => {
-    const close = PERSON_COLORS.flatMap((first, index) =>
-      PERSON_COLORS.slice(index + 1)
+    const close = palette.colors.flatMap((first, index) =>
+      palette.colors
+        .slice(index + 1)
         .filter((second) => colorDistance(first, second, 'normal') < MIN_PERSON_COLOR_DISTANCE)
         .map((second) => [first, second]),
     );
     const tags = new Set(TAG_PALETTE.map((color) => color.toUpperCase()));
-    expect([close, PERSON_COLORS.filter((color) => tags.has(color))]).toEqual([[], []]);
+    expect([close, palette.colors.filter((color) => tags.has(color))]).toEqual([[], []]);
   });
+});
 
-  it('gives the color of a place, and throws for a place outside the palette', () => {
-    expect(personColorOf(2)).toBe('#1D7A5A');
+describe('personPaletteOf', () => {
+  it('gives deep colors with white initials on a light theme, and light ones with dark initials on a dark theme', () => {
+    expect(personPaletteOf(SAND_GRAPHITE)).toEqual({ colors: PERSON_COLORS, initials: '#FFFFFF' });
+    expect(personPaletteOf(GRAPHITE)).toEqual({
+      colors: PERSON_COLORS_ON_DARK,
+      initials: '#1B1A18',
+    });
+  });
+});
+
+describe('personColorOf', () => {
+  it('gives the style variable of a place, and throws for a place outside the palette', () => {
+    expect(personColorVariable(2)).toBe('--color-person-2');
+    expect(personColorOf(2)).toBe('var(--color-person-2)');
     expect(() => personColorOf(PARTICIPANT_COLOR_COUNT)).toThrow(
       'No value at position 8 of a table of 8.',
     );

@@ -10,6 +10,7 @@ import { isResultOf, type FileTask, type FileTaskResult } from './file-tasks';
 import { RefusedRequest } from './ipc-trust';
 import {
   forgetWindowProject,
+  recentProjectsWritten,
   registerProjectFileHandlers,
   offerSharedProject,
   windowProjectKind,
@@ -24,7 +25,10 @@ const dialogs = vi.hoisted(() => ({
   window: { value: null as object | null },
 }));
 
-const recording = vi.hoisted((): { failure: Error | null } => ({ failure: null }));
+const recording = vi.hoisted((): { failure: Error | null; held: Promise<void> | null } => ({
+  failure: null,
+  held: null,
+}));
 const examining = vi.hoisted((): { failure: Error | null } => ({ failure: null }));
 const moving = vi.hoisted((): { failure: Error | null } => ({ failure: null }));
 
@@ -49,10 +53,14 @@ vi.mock('./recent-projects', async (importOriginal) => {
   const original = await importOriginal<typeof import('./recent-projects')>();
   return {
     ...original,
-    recordRecentProject: (...values: Parameters<typeof original.recordRecentProject>) =>
-      recording.failure === null
-        ? original.recordRecentProject(...values)
-        : Promise.reject(recording.failure),
+    recordRecentProject: async (...values: Parameters<typeof original.recordRecentProject>) => {
+      const { failure } = recording;
+      await recording.held;
+      if (failure !== null) {
+        throw failure;
+      }
+      return original.recordRecentProject(...values);
+    },
     noteRecentRelay: (...values: Parameters<typeof original.noteRecentRelay>) =>
       recording.failure === null
         ? original.noteRecentRelay(...values)
@@ -159,11 +167,13 @@ async function laterTurns(count: number): Promise<void> {
   }
 }
 
-/** Runs a request while silencing, and returning, what it logs as errors. */
+/** Runs a request while silencing, and returning, what it logs as errors, the writing of the recent list included. */
 async function quietly(run: () => Promise<unknown>) {
   const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   try {
-    return { answer: await run(), logged: logged.mock.calls };
+    const answer = await run();
+    await recentProjectsWritten();
+    return { answer, logged: logged.mock.calls };
   } finally {
     logged.mockRestore();
   }
@@ -184,6 +194,7 @@ afterEach(async () => {
   dialogs.open.mockReset();
   dialogs.save.mockReset();
   dialogs.message.mockReset();
+  await recentProjectsWritten();
   await rm(folder, { recursive: true, force: true });
 });
 
@@ -315,6 +326,37 @@ describe('opening projects', () => {
     expect(reopened.logged).toEqual([
       ['The recent projects could not be read:', expect.objectContaining({ code: 'EISDIR' })],
     ]);
+  });
+
+  it('answers an adoption and a save without waiting for the recent list, which is told only once it is written', async () => {
+    let release: () => void = () => undefined;
+    recording.held = new Promise((resolve) => {
+      release = resolve;
+    });
+    const steps: string[] = [];
+    try {
+      const sender = await openedIn(join(folder, 'Plan.tasklace'));
+      chooseToSave(join(folder, 'Copy.tasklace'));
+      expect(await request(IPC_CHANNELS.saveProjectAs, sender, STATE, 'Copy')).toEqual(
+        success({ localCopySaved: true }),
+      );
+      const listed = request(IPC_CHANNELS.recentProjects, {}).finally(() => steps.push('listed'));
+      const written = recentProjectsWritten().finally(() => steps.push('written'));
+      await laterTurns(LATER_TURNS);
+      expect(steps).toEqual([]);
+      release();
+      expect(await listed).toEqual(
+        success([
+          { name: 'Copy', folder, relay: null },
+          { name: 'Plan', folder, relay: null },
+        ]),
+      );
+      await written;
+      expect(steps).toEqual(['listed', 'written']);
+    } finally {
+      recording.held = null;
+      release();
+    }
   });
 
   it('keeps an adoption and a save that happened when recording the recent project fails unexpectedly, logging why', async () => {

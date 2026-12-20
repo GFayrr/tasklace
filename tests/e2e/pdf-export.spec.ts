@@ -19,6 +19,7 @@ import { zlibCompressor } from '../../src/main/zlib-compressor';
 import { buildPdfSample } from '../fixtures/pdf-samples';
 import { closeDiscarding, expectStarted, launchApplication } from './application';
 import { answerDialogs } from './dialogs';
+import { picture } from './pictures';
 import { readPdfTexts } from './pdf-texts';
 
 const SCREENSHOT_FOLDER = process.env['TASKLACE_SCREENSHOTS'];
@@ -209,6 +210,32 @@ test('writes the plan as a PDF of vector pages without any image, patterns inclu
     'Critical',
     'Page 1 of 1',
   ]);
+});
+
+/** Writes the open plan as a PDF and returns its content without what changes at each writing. */
+async function exportedContent(name: string): Promise<string> {
+  const dialog = await openExport();
+  await answerDialogs(application, { save: join(folder, name) });
+  await dialog.getByRole('button', { name: 'Export PDF…' }).click();
+  await expect(page.getByText(`Exported to ${name}.`)).toBeVisible();
+  await expect(dialog).toBeHidden();
+  return (await readFile(join(folder, name)))
+    .toString('latin1')
+    .replace(/\/(CreationDate|ModDate) \([^)]*\)/g, '');
+}
+
+test('writes the very same PDF on its white page when the application is dark', async () => {
+  const light = await exportedContent('Light.pdf');
+  await page.getByRole('button', { name: 'Tasklace', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Tasklace settings…/ }).click();
+  const settings = page.getByRole('dialog', { name: 'Tasklace settings' });
+  await settings.getByRole('radio', { name: /^Graphite/ }).check();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.style.colorScheme))
+    .toBe('dark');
+  await settings.getByRole('button', { name: 'Done' }).click();
+  await picture(page, 'plan-graphite');
+  expect((await exportedContent('Dark.pdf')) === light).toBe(true);
 });
 
 test('prints a long plan on as many PDF pages as the preview announces, with no blank page', async () => {

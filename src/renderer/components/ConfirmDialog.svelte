@@ -1,10 +1,5 @@
 <script lang="ts">
-  export interface ConfirmQuestion {
-    readonly title: string;
-    readonly body: string;
-    readonly confirm: string;
-    readonly danger: boolean;
-  }
+  import type { ConfirmQuestion } from './confirm-question';
 
   interface Props {
     readonly question: ConfirmQuestion | null;
@@ -57,6 +52,13 @@
   {#if question !== null}
     <h3 id={titleId}>{question.title}</h3>
     <p>{question.body}</p>
+    {#if question.details !== undefined}
+      <ul>
+        {#each question.details as detail (detail)}
+          <li>{detail}</li>
+        {/each}
+      </ul>
+    {/if}
     <div class="actions">
       <button type="button" class={['button', { primary: main === 'cancel' }]} onclick={dismissed}
         >{cancel}</button
@@ -84,7 +86,7 @@
   }
 
   .confirm::backdrop {
-    background: rgb(28 27 25 / 28%);
+    background: color-mix(in srgb, var(--color-veil) 28%, transparent);
   }
 
   h3 {
@@ -97,6 +99,12 @@
     margin: 0 0 var(--space-4);
     font-size: var(--font-size);
     color: var(--color-text);
+  }
+
+  ul {
+    margin: 0 0 var(--space-4);
+    padding-left: var(--space-4);
+    font-size: 13px;
   }
 
   .actions {

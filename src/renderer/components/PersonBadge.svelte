@@ -20,7 +20,7 @@
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.02em;
-    color: var(--color-action-text);
+    color: var(--color-person-initials);
     border-radius: 50%;
   }
 </style>

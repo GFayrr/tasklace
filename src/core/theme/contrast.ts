@@ -28,6 +28,7 @@ const RED_WEIGHT = 0.2126;
 const GREEN_WEIGHT = 0.7152;
 const BLUE_WEIGHT = 0.0722;
 const FLARE = 0.05;
+const DARK_BACKGROUND_LUMINANCE = 0.18;
 
 export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   { foreground: 'text', background: 'background', minimum: TEXT_MINIMUM_RATIO },
@@ -37,14 +38,18 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   { foreground: 'textSecondary', background: 'background', minimum: TEXT_MINIMUM_RATIO },
   { foreground: 'textSecondary', background: 'surface', minimum: TEXT_MINIMUM_RATIO },
   { foreground: 'textSecondary', background: 'panel', minimum: TEXT_MINIMUM_RATIO },
+  { foreground: 'textSecondary', background: 'selection', minimum: TEXT_MINIMUM_RATIO },
   { foreground: 'actionText', background: 'action', minimum: TEXT_MINIMUM_RATIO },
   { foreground: 'actionText', background: 'actionHover', minimum: TEXT_MINIMUM_RATIO },
+  { foreground: 'actionText', background: 'error', minimum: TEXT_MINIMUM_RATIO },
   { foreground: 'success', background: 'surface', minimum: TEXT_MINIMUM_RATIO },
   { foreground: 'warning', background: 'surface', minimum: TEXT_MINIMUM_RATIO },
+  { foreground: 'warning', background: 'selection', minimum: TEXT_MINIMUM_RATIO },
   { foreground: 'error', background: 'surface', minimum: TEXT_MINIMUM_RATIO },
+  { foreground: 'error', background: 'selection', minimum: TEXT_MINIMUM_RATIO },
   { foreground: 'action', background: 'background', minimum: INTERFACE_MINIMUM_RATIO },
-  { foreground: 'focus', background: 'background', minimum: INTERFACE_MINIMUM_RATIO },
-  { foreground: 'focus', background: 'surface', minimum: INTERFACE_MINIMUM_RATIO },
+  { foreground: 'focus', background: 'background', minimum: TEXT_MINIMUM_RATIO },
+  { foreground: 'focus', background: 'surface', minimum: TEXT_MINIMUM_RATIO },
   { foreground: 'bar', background: 'surface', minimum: INTERFACE_MINIMUM_RATIO },
   { foreground: 'bar', background: 'nonWorking', minimum: INTERFACE_MINIMUM_RATIO },
   { foreground: 'text', background: 'nonWorking', minimum: TEXT_MINIMUM_RATIO },
@@ -69,6 +74,11 @@ export function findContrastIssues(theme: Theme): ContrastIssue[] {
     const ratio = contrastRatio(theme[pair.foreground], theme[pair.background]);
     return ratio < pair.minimum ? [{ ...pair, ratio }] : [];
   });
+}
+
+/** Tells whether the background of a theme is dark, darker than a middle grey. */
+export function isDarkTheme(theme: Theme): boolean {
+  return relativeLuminance(theme.background) < DARK_BACKGROUND_LUMINANCE;
 }
 
 /** Computes the WCAG 2 relative luminance of a color. */

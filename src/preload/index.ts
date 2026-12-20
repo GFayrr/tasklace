@@ -9,6 +9,7 @@ import {
   BRIDGE_NAME,
   IPC_CHANNELS,
   UNREADABLE_OUTSIDE,
+  type Appearance,
   type BridgeResult,
   type CollaborationEvent,
   type FileAssociation,
@@ -23,6 +24,7 @@ import {
   type UpdateSettings,
   type TasklaceBridge,
 } from './bridge-contract';
+import { isAppearance, isThemeAddition } from './appearance-answers';
 import { isCollaborationEvent } from './collaboration-events';
 import { isOneOf } from '../core/one-of';
 import { readVersion } from '../core/version';
@@ -128,8 +130,23 @@ const bridge: TasklaceBridge = {
       request(IPC_CHANNELS.setFileAssociation, on),
       isFileAssociation,
     ),
+  appearance: () =>
+    checked(IPC_CHANNELS.appearance, request(IPC_CHANNELS.appearance), isAppearance),
+  setThemeChoice: (choice) =>
+    checked(
+      IPC_CHANNELS.setThemeChoice,
+      request(IPC_CHANNELS.setThemeChoice, choice),
+      isAppearance,
+    ),
+  addTheme: () => checked(IPC_CHANNELS.addTheme, request(IPC_CHANNELS.addTheme), isThemeAddition),
+  removeTheme: (file) =>
+    checked(IPC_CHANNELS.removeTheme, request(IPC_CHANNELS.removeTheme, file), isAppearance),
+  openThemesFolder: () => request(IPC_CHANNELS.openThemesFolder),
   onOutsideRequest: (listener) => {
     outsideListener = listener;
+  },
+  onAppearanceChanged: (listener) => {
+    appearanceListener = listener;
   },
   sendToRelay: (outgoing) => {
     ipcRenderer.send(IPC_CHANNELS.relaySend, outgoing);
@@ -151,6 +168,7 @@ const bridge: TasklaceBridge = {
 let pageFlush: (() => Promise<boolean>) | null = null;
 let collaborationListener: ((event: CollaborationEvent) => void) | null = null;
 let outsideListener: (() => void) | null = null;
+let appearanceListener: ((appearance: Appearance) => void) | null = null;
 
 ipcRenderer.on(IPC_CHANNELS.collaborationEvent, (_event, value: unknown) => {
   if (!isCollaborationEvent(value)) {
@@ -167,6 +185,14 @@ ipcRenderer.on(IPC_CHANNELS.flushRequested, answerCloseRequest);
 
 ipcRenderer.on(IPC_CHANNELS.outsideRequestReceived, () => {
   outsideListener?.();
+});
+
+ipcRenderer.on(IPC_CHANNELS.appearanceChanged, (_event, value: unknown) => {
+  if (!isAppearance(value)) {
+    console.error('The main process sent an appearance of an unexpected shape:', value);
+    return;
+  }
+  appearanceListener?.(value);
 });
 
 /** Answers a request to close the window: at once while the page has not started, since it holds nothing to save yet, otherwise once the page has saved and agreed, keeping the window open when the page fails unexpectedly. */

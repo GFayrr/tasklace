@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AppState } from '../app/app-state.svelte';
   import { fillMessage } from '../i18n/messages';
+  import ThemeChooser from './ThemeChooser.svelte';
 
   let { app }: { app: AppState } = $props();
   const text = $derived(app.messages.tasklace);
@@ -78,6 +79,7 @@
     <h2 id="tasklace-settings-title">{text.title}</h2>
     <span class="hint">{text.keptHere}</span>
   </header>
+  <ThemeChooser {app} />
   <section class="part" aria-labelledby="tasklace-version-title">
     <h3 id="tasklace-version-title">{text.versionHeading}</h3>
     <div class="row">
@@ -194,7 +196,7 @@
   }
 
   .tasklace-settings::backdrop {
-    background: color-mix(in srgb, var(--color-text) 35%, transparent);
+    background: color-mix(in srgb, var(--color-veil) 35%, transparent);
   }
 
   header {
@@ -302,5 +304,26 @@
     display: flex;
     justify-content: flex-end;
     margin-top: var(--space-4);
+  }
+  .button {
+    height: var(--control-height);
+    padding: 0 var(--space-4);
+    font-weight: 500;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    cursor: pointer;
+  }
+
+  .button.primary {
+    color: var(--color-action-text);
+    background: var(--color-action);
+    border-color: var(--color-action);
+  }
+
+  .button:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 </style>

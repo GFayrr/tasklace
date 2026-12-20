@@ -35,7 +35,7 @@
   import { baselineMarks, ROW_HEIGHT, timelineFrame, xOf } from '../plan/timeline-geometry';
   import { tagStylesOf } from '../plan/tag-styles';
   import { localQuarterOf } from '../project/new-project';
-  import { personColorOf } from '../theme/person-colors';
+  import { personPaletteOf } from '../theme/person-colors';
   import { pixels } from './css-length';
   import TaskTable from './TaskTable.svelte';
   import Timeline from './Timeline.svelte';
@@ -97,14 +97,15 @@
   const formatters = $derived(createTableFormatters(app.locale));
   const labels = $derived(createScaleLabels(app.locale));
   const shownWidth = $derived(clampTableWidth(tableWidth, containerWidth));
-  const presence = $derived(
-    new Map(
+  const presence = $derived.by(() => {
+    const colors = personPaletteOf(app.theme).colors;
+    return new Map(
       [...app.collaboration.presence].map(([taskId, people]) => [
         taskId,
-        personColorOf(valueAt(people, 0).color),
+        valueAt(colors, valueAt(people, 0).color),
       ]),
-    ),
-  );
+    );
+  });
   const scene = $derived({
     frame,
     zoom: app.zoom,

@@ -15,7 +15,7 @@ import type { BridgeResult, PdfExport } from '../../src/preload/bridge-contract'
 import messages from '../../src/renderer/locales/en.json' with { type: 'json' };
 import { buildPrintDocument, type PrintSettings } from '../../src/renderer/print/print-pages';
 import type { MeasureText } from '../../src/renderer/print/print-text';
-import { SAND_GRAPHITE } from '../../src/renderer/theme/sand-graphite';
+import { SAND_GRAPHITE } from '../../src/core/theme/sand-graphite';
 import { closeDiscarding, expectStarted, launchApplication } from '../e2e/application';
 import { answerDialogs } from '../e2e/dialogs';
 import { buildPdfSample, PDF_SAMPLE_SIZES, type PdfSampleSize } from '../fixtures/pdf-samples';

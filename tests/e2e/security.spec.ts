@@ -116,13 +116,21 @@ test('exposes only the listed bridge functions, which check what they receive', 
           () => 'answered',
           () => 'refused',
         ),
+      wrongTheme: await api
+        .setThemeChoice({ kind: 'official', theme: 'pastel' })
+        .then((result) => (result.ok ? 'kept' : result.error.code)),
+      wrongRemoval: await api
+        .removeTheme('../appearance.json')
+        .then((result) => (result.ok ? 'removed' : result.error.code)),
     };
   }, -1);
   expect(bridge).toEqual({
     keys: [
+      'addTheme',
       'adoptProject',
       'allowPeerToEdit',
       'appVersion',
+      'appearance',
       'checkAtLaunch',
       'checkNow',
       'collaborationSettings',
@@ -144,6 +152,7 @@ test('exposes only the listed bridge functions, which check what they receive', 
       'keepOwnChanges',
       'makeNewLinks',
       'newProject',
+      'onAppearanceChanged',
       'onCollaborationEvent',
       'onFlushRequested',
       'onOutsideRequest',
@@ -155,8 +164,10 @@ test('exposes only the listed bridge functions, which check what they receive', 
       'openRecentProject',
       'openReleasePage',
       'openSharedPlan',
+      'openThemesFolder',
       'recentProjects',
       'regionalFormat',
+      'removeTheme',
       'reopenSharedPlan',
       'reportStartFailure',
       'saveCollaborationSettings',
@@ -168,6 +179,7 @@ test('exposes only the listed bridge functions, which check what they receive', 
       'setCheckForNewVersions',
       'setFileAssociation',
       'setLocalCopyAside',
+      'setThemeChoice',
       'setupState',
       'sharePlan',
       'shareThroughRelay',
@@ -178,6 +190,8 @@ test('exposes only the listed bridge functions, which check what they receive', 
     wrongType: 'refused',
     wrongName: 'refused',
     wrongJoin: 'refused',
+    wrongTheme: 'TASK_FAILED',
+    wrongRemoval: 'TASK_FAILED',
   });
 });
 

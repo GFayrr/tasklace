@@ -9,7 +9,7 @@ const MIDDLE = SIZE / 2;
 /** Draws one tile of a pattern and returns the lines it traced, as start and end points. */
 function linesOf(pattern: TagPattern): number[][] {
   const { context, calls } = recordingCanvas();
-  drawPatternTile(context, pattern);
+  drawPatternTile(context, pattern, 'dark');
   const moves = callsOf(calls, 'moveTo');
   const lines = callsOf(calls, 'lineTo');
   return moves.map((move, index) => [
@@ -37,10 +37,12 @@ describe('drawPatternTile', () => {
 
   it('draws the dots pattern as a filled dot in the middle of the tile', () => {
     const { context, calls } = recordingCanvas();
-    drawPatternTile(context, 'dots');
+    drawPatternTile(context, 'dots', 'light');
     expect(callsOf(calls, 'clearRect')[0]?.args).toEqual([0, 0, SIZE, SIZE]);
     expect(callsOf(calls, 'arc')[0]?.args.slice(0, 2)).toEqual([MIDDLE, MIDDLE]);
-    expect(callsOf(calls, 'fill')).toHaveLength(1);
+    expect(callsOf(calls, 'fill').map((call) => call.fillStyle)).toEqual([
+      'rgba(255, 255, 255, 0.35)',
+    ]);
     expect(callsOf(calls, 'stroke')).toEqual([]);
   });
 });
@@ -75,10 +77,14 @@ describe('createPatternCache', () => {
       () => target as unknown as CanvasRenderingContext2D,
       failed,
     );
-    const first = patternFor('dots');
-    expect(patternFor('dots')).toBe(first);
-    expect(patternFor('vertical')).not.toBe(first);
+    const first = patternFor('dots', 'dark');
+    expect(patternFor('dots', 'dark')).toBe(first);
+    expect(patternFor('vertical', 'dark')).not.toBe(first);
+    const light = patternFor('dots', 'light');
+    expect(light).not.toBe(first);
+    expect(patternFor('dots', 'light')).toBe(light);
     expect(tiles).toEqual([
+      expect.objectContaining({ width: SIZE, height: SIZE }),
       expect.objectContaining({ width: SIZE, height: SIZE }),
       expect.objectContaining({ width: SIZE, height: SIZE }),
     ]);
@@ -87,7 +93,9 @@ describe('createPatternCache', () => {
 
   it('gives no pattern without a drawing context or a canvas to use it on, telling so and trying again later', () => {
     const failed = vi.fn();
-    expect(createPatternCache(tileFactory(false).create, () => null, failed)('dots')).toBeNull();
+    expect(
+      createPatternCache(tileFactory(false).create, () => null, failed)('dots', 'dark'),
+    ).toBeNull();
     expect(failed).toHaveBeenCalledTimes(1);
     const { create, tiles } = tileFactory(true);
     let target: { createPattern: () => object | null } | null = null;
@@ -96,12 +104,12 @@ describe('createPatternCache', () => {
       () => target as unknown as CanvasRenderingContext2D,
       failed,
     );
-    expect(patternFor('dots')).toBeNull();
+    expect(patternFor('dots', 'dark')).toBeNull();
     target = { createPattern: () => null };
-    expect(patternFor('dots')).toBeNull();
+    expect(patternFor('dots', 'dark')).toBeNull();
     expect(failed).toHaveBeenCalledTimes(3);
     target = { createPattern: () => ({ id: 'late' }) };
-    expect(patternFor('dots')).toEqual({ id: 'late' });
+    expect(patternFor('dots', 'dark')).toEqual({ id: 'late' });
     expect(tiles).toHaveLength(3);
   });
 });

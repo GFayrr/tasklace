@@ -62,7 +62,7 @@
   }
 
   .report::backdrop {
-    background: color-mix(in srgb, var(--color-text) 35%, transparent);
+    background: color-mix(in srgb, var(--color-veil) 35%, transparent);
   }
 
   h2 {

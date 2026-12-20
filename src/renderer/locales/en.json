@@ -6,7 +6,8 @@
     "replaceExisting": "{file} already exists. Do you want to replace it?",
     "replace": "Replace",
     "cancel": "Cancel",
-    "pdfFiles": "PDF documents"
+    "pdfFiles": "PDF documents",
+    "themeFiles": "Tasklace themes"
   },
   "projects": {
     "untitled": "Untitled project",
@@ -802,6 +803,86 @@
     "title": "Tasklace settings",
     "keptHere": "Kept on this computer",
     "close": "Close the Tasklace settings",
+    "appearanceHeading": "Appearance",
+    "themes": {
+      "sandGraphite": {
+        "name": "Sand & Graphite",
+        "hint": "Light · official"
+      },
+      "graphite": {
+        "name": "Graphite",
+        "hint": "Dark · official"
+      },
+      "system": {
+        "name": "Same as the system",
+        "hint": "Light or dark, as your computer is set"
+      }
+    },
+    "themeNotKept": "This theme could not be kept on this computer.",
+    "customThemes": {
+      "hint": "Custom · from {file}",
+      "about": "A custom theme is a small file of colors. Tasklace checks it before using it.",
+      "add": "Add a theme…",
+      "openFolder": "Open the themes folder",
+      "remove": "Remove",
+      "removeNamed": "Remove the theme “{name}” of {file}",
+      "notAdded": "This theme could not be added on this computer.",
+      "notChosen": "This theme was added, but this computer could not keep it as your choice. Choose its card to try again.",
+      "unusable": "This theme cannot be used any more.",
+      "hardToRead": "Some colors are too close to read easily.",
+      "choiceNotRead": "The theme chosen on this computer could not be read for now.",
+      "folderNotRead": "The themes folder could not be read, so custom themes are not shown for now.",
+      "notRemoved": "This theme could not be moved to the trash. Open the themes folder to delete its file yourself.",
+      "folderNotOpened": "The themes folder could not be opened.",
+      "lost": "The file “{file}” of your theme is gone, so Tasklace shows Sand & Graphite again.",
+      "lostForNow": "The theme in “{file}” cannot be used for now, so Tasklace shows Sand & Graphite. Your choice is kept.",
+      "cannotBeUsed": "“{file}” cannot be used.",
+      "unread": {
+        "one": "{count} more theme file is not shown: Tasklace reads at most 64.",
+        "other": "{count} more theme files are not shown: Tasklace reads at most 64."
+      },
+      "issues": {
+        "TOO_LARGE": "It is larger than 64 KiB; a theme file is far smaller.",
+        "TOO_MANY_THEMES": "The themes folder already holds 64 themes. Remove one first.",
+        "UNREADABLE": "The file could not be read.",
+        "UNSAFE_FILE_NAME": "Give the file a name without “:”, “\\” or hidden characters.",
+        "NOT_UTF8": "It is not a text saved as UTF-8.",
+        "NOT_JSON": "It is not valid JSON. Look for a missing or extra comma or quotation mark.",
+        "NOT_A_THEME": "It is not a Tasklace theme: its “format” must be “tasklace-theme” and its “version” 1.",
+        "NEWER_FORMAT": "It comes from a newer version of Tasklace. Update Tasklace to use it.",
+        "INVALID_NAME": "Its “name” must be a text of 1 to 50 characters.",
+        "MISSING_COLORS": "Its “colors” are missing.",
+        "UNKNOWN_KEY": "It has an unknown key “{key}”. Remove it: a theme holds only its “format”, “version”, “name” and 17 “colors”.",
+        "MISSING_COLOR": "The color “{color}” is missing.",
+        "INVALID_COLOR": "The color “{color}” is written “{written}”; write it as # and six hexadecimal digits, for example #855A15."
+      },
+      "addedTitle": "“{name}” was added",
+      "chosenTitle": "“{name}” is hard to read",
+      "addedBody": "Some colors of this theme are too close to read easily. Tasklace uses it anyway.",
+      "tooClose": "{foreground} on {background}: {ratio}:1, at least {minimum}:1",
+      "andMore": "and {count} more",
+      "goBack": "Go back to the previous theme",
+      "keep": "Keep this theme",
+      "colorNames": {
+        "background": "background",
+        "surface": "windows and tables",
+        "panel": "panels",
+        "border": "borders",
+        "text": "text",
+        "textSecondary": "secondary text",
+        "action": "buttons",
+        "actionHover": "buttons under the pointer",
+        "actionText": "button text",
+        "selection": "selection",
+        "focus": "links and focus outline",
+        "success": "sharing dot",
+        "warning": "warnings",
+        "error": "errors",
+        "bar": "bars without a tag",
+        "nonWorking": "non-working days",
+        "gridLine": "grid lines"
+      }
+    },
     "versionHeading": "Version",
     "checkNow": "Check now",
     "checking": "Checking…",

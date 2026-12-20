@@ -25,11 +25,16 @@ vi.mock('electron', async () => {
 });
 
 describe('createMainWindow', () => {
-  it('creates a hidden window with its icon and every page protection, shown once its content is ready', () => {
-    const window = createMainWindow('/app/preload.cjs', '/app/icon.png') as unknown as EventEmitter;
+  it('creates a hidden window with its icon, the background of its theme and every page protection, shown once its content is ready', () => {
+    const window = createMainWindow(
+      '/app/preload.cjs',
+      '/app/icon.png',
+      '#1B1A18',
+    ) as unknown as EventEmitter;
     const [record] = created;
     expect(record?.options).toEqual({
       show: false,
+      backgroundColor: '#1B1A18',
       width: 1280,
       height: 800,
       icon: '/app/icon.png',

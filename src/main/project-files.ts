@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, stat } from 'node:fs/promises';
-import { basename, dirname, extname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import {
   app,
   BrowserWindow,
@@ -34,6 +34,7 @@ import {
   readRecentIndex,
   readSuggestedName,
 } from './ipc-validators';
+import { fileExists, freePathIn } from './free-path';
 import { handleChannel, registerChannel, type ChannelHandler } from './ipc-channels';
 import { RefusedRequest, refuseMessage, type TrustCheck } from './ipc-trust';
 import { MESSAGES } from './messages';
@@ -52,7 +53,7 @@ import {
 } from './recent-projects';
 import { writeFileSafely } from './safe-write';
 import { createSerialQueue } from './serial-queue';
-import { isMissingFile, isSystemError } from './stored-files';
+import { isSystemError } from './stored-files';
 import { regionalFormatOf } from './system-regional-format';
 
 export interface ProjectFileServices {
@@ -105,11 +106,16 @@ const FILE_PLACEHOLDER = '{file}';
 const LOCAL_COPY_FOLDER = 'local-copies';
 const KEPT_FOLDER = 'kept-plans';
 const SHARED_FOLDER = 'shared-plans';
-const KEPT_NAME_ATTEMPTS = 64;
 const projects = new WeakMap<WebContents, WindowProject>();
 const saveInOrder = createSerialQueue();
+const recentInOrder = createSerialQueue();
 const offered = new WeakMap<WebContents, WindowProject>();
 const keptChanges = new WeakMap<WebContents, string>();
+
+/** Waits until every project opened or saved so far is in the recent list, or could not be added to it. */
+export function recentProjectsWritten(): Promise<void> {
+  return recentInOrder(() => Promise.resolve());
+}
 
 /** Forgets the project of the window of a page about to reload, the reloaded page starting without any project. */
 export function forgetWindowProject(sender: WebContents): void {
@@ -222,11 +228,11 @@ function offerProject(
 }
 
 /** Makes the project offered to a window its project once the page tells it accepted that document, adding its file to the recent projects, and refuses any other document. */
-async function adoptProject(
+function adoptProject(
   services: ProjectFileServices,
   sender: WebContents,
   value: unknown,
-): Promise<BridgeResult<null>> {
+): BridgeResult<null> {
   const documentId = isDocumentId(value) ? value : refuseMessage();
   const project = offered.get(sender);
   if (project?.documentId !== documentId) {
@@ -236,7 +242,7 @@ async function adoptProject(
   offered.delete(sender);
   projects.set(sender, project);
   if (project.path !== null) {
-    await rememberRecentProject(services, project.path, project.relay);
+    rememberRecentProject(services, project.path, project.relay);
   }
   return success(null);
 }
@@ -367,11 +373,13 @@ async function noteRelay(
     return;
   }
   projects.set(sender, { ...project, relay });
-  if (project.path === null) {
+  const { path } = project;
+  if (path === null) {
     return;
   }
+  const store = recentStore(services);
   try {
-    await noteRecentRelay(recentStore(services), project.path, relay);
+    await recentInOrder(() => noteRecentRelay(store, path, relay));
   } catch (error) {
     console.error('The relay of a recent project could not be noted:', error);
   }
@@ -450,12 +458,13 @@ function isOnThisComputer(services: ProjectFileServices, path: string): boolean 
   );
 }
 
-/** Reads the recent projects, a failure of the system being logged and reported as a failed read. */
+/** Reads the recent projects once those opened or saved before are written, a failure of the system being logged and reported as a failed read. */
 async function readRecentEntries(
   services: ProjectFileServices,
 ): Promise<BridgeResult<readonly RecentEntry[]>> {
+  const store = recentStore(services);
   try {
-    return success(await readRecentProjects(recentStore(services)));
+    return success(await recentInOrder(() => readRecentProjects(store)));
   } catch (error) {
     if (!isSystemError(error)) {
       throw error;
@@ -557,7 +566,7 @@ async function saveProject(
   }
   if (path !== null && path !== project.path) {
     projects.set(sender, { path, documentId, joined: false });
-    await rememberRecentProject(services, path);
+    rememberRecentProject(services, path);
   }
   return success({ localCopySaved: saved.value.localCopySaved });
 }
@@ -601,7 +610,7 @@ async function keepOwnChanges(
     return kept;
   }
   keptChanges.set(sender, kept.value.path);
-  await rememberRecentProject(services, kept.value.path);
+  rememberRecentProject(services, kept.value.path);
   return success({ localCopySaved: kept.value.localCopySaved });
 }
 
@@ -632,30 +641,16 @@ async function createdFolder(folder: string, holding: string): Promise<boolean> 
   }
 }
 
-/** Finds a path in a folder for a file name that no file uses yet, trying the name itself, then “name 2”, “name 3” and so on up to a limit, then a random identifier. */
-async function freePathIn(folder: string, fileName: string): Promise<string> {
-  const extension = extname(fileName);
-  const stem = fileName.slice(0, fileName.length - extension.length);
-  for (let number = 1; number <= KEPT_NAME_ATTEMPTS; number += 1) {
-    const path = join(folder, number === 1 ? fileName : `${stem} ${String(number)}${extension}`);
-    if (!(await fileExists(path))) {
-      return path;
-    }
-  }
-  return join(folder, `${randomUUID()}${extension}`);
-}
-
-/** Adds a project to the recent list, with the relay its plan is shared through when it is known, a list that cannot be read or written being only logged since the project itself is fine. */
-async function rememberRecentProject(
+/** Adds a project to the recent list, with the relay of its plan when it is known, without making the project wait while Windows keeps the list locked, and only logs a list that cannot be read or written. */
+function rememberRecentProject(
   services: ProjectFileServices,
   path: string,
   relay?: string | null,
-): Promise<void> {
-  try {
-    await recordRecentProject(recentStore(services), path, relay);
-  } catch (error) {
+): void {
+  const store = recentStore(services);
+  void recentInOrder(() => recordRecentProject(store, path, relay)).catch((error: unknown) => {
     console.error('The recent projects could not be recorded:', error);
-  }
+  });
 }
 
 /** Lets the user choose where to export the project of a window, the name of the project being suggested, then writes the export safely and tells the name of the file written. */
@@ -764,23 +759,6 @@ async function mayReplace(window: Electron.BrowserWindow | null, path: string): 
       ? await dialog.showMessageBox(options)
       : await dialog.showMessageBox(window, options);
   return answer.response === REPLACE_BUTTON;
-}
-
-/** Tells whether a file can be found, a file that cannot be examined counting as missing so that the writing that follows reports the problem. */
-async function fileExists(path: string): Promise<boolean> {
-  try {
-    await stat(path);
-    return true;
-  } catch (error) {
-    if (isMissingFile(error)) {
-      return false;
-    }
-    if (isSystemError(error)) {
-      console.warn('A file could not be examined, so it counts as absent:', error);
-      return false;
-    }
-    throw error;
-  }
 }
 
 /** Returns where the recent projects are stored. */
