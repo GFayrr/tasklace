@@ -60,5 +60,10 @@
     "ws": "8.23.4",
     "yjs": "13.6.33"
   },
-  "main": "out/main/index.js"
+  "main": "out/main/index.js",
+  "overrides": {
+    "tar": "^8.0.2",
+    "node-gyp": "^13.2.0",
+    "semver@~7.7.3": "~7.8.6"
+  }
 }
