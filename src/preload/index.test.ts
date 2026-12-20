@@ -3,6 +3,7 @@ import { testDigest, testJoinCode } from '../core/testing/secrets';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrintDocument } from '../core/print/print-document';
 import { BRIDGE_NAME, IPC_CHANNELS, type TasklaceBridge } from './bridge-contract';
+import { requireThemeFileName } from '../core/theme/theme-file';
 import { requireDocumentId } from '../core/shared/shared-document';
 import { MAX_FILE_PATH_LENGTH, MAX_RELAY_LINK_LENGTH } from '../core/limits';
 
@@ -76,6 +77,14 @@ afterEach(() => {
   electron.exposed.clear();
   electron.listeners.clear();
 });
+
+const APPEARANCE = {
+  choice: { kind: 'official', theme: 'graphite' },
+  customThemes: [],
+  refusedThemes: [],
+  unreadThemes: 0,
+  lostTheme: null,
+};
 
 describe('the bridge exposed to the page', () => {
   it('sends each request on its own channel with its values', async () => {
@@ -481,50 +490,59 @@ describe('the shared plan through the bridge', () => {
     ]);
   });
 
-  it('asks for the theme and passes on a choice of the expected shape, refusing and logging any other', async () => {
+  it('asks about the themes and passes on answers of the expected shape, refusing and logging any other', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const bridge = await loadBridge();
-    const dark = { kind: 'official', theme: 'graphite' };
-    electron.invoke.mockResolvedValueOnce({ ok: true, value: dark });
-    electron.invoke.mockResolvedValueOnce({
-      ok: true,
-      value: { kind: 'official', theme: 'night' },
-    });
-    electron.invoke.mockResolvedValueOnce({ ok: true, value: null });
-    expect(await bridge.themeChoice()).toEqual({ ok: true, value: dark });
-    expect(await bridge.themeChoice()).toEqual({ ok: false, error: { code: 'TASK_FAILED' } });
-    expect(await bridge.setThemeChoice({ kind: 'system' })).toEqual({ ok: true, value: null });
-    expect(electron.invoke.mock.calls).toEqual([
-      [IPC_CHANNELS.themeChoice],
-      [IPC_CHANNELS.themeChoice],
-      [IPC_CHANNELS.setThemeChoice, { kind: 'system' }],
-    ]);
-    expect(error.mock.calls).toEqual([
+    const file = requireThemeFileName('harbour.tasklace-theme');
+    const refused = { fileName: 'a', issue: { code: 'NOT_A_THEME' } };
+    const wrong = { ...APPEARANCE, choice: { kind: 'official', theme: 'night' } };
+    const added = { kind: 'added', file, appearance: APPEARANCE };
+    const asked = [
+      [() => bridge.appearance(), IPC_CHANNELS.appearance, [], APPEARANCE],
       [
-        `The main process answered ${IPC_CHANNELS.themeChoice} with an unexpected value:`,
-        { kind: 'official', theme: 'night' },
+        () => bridge.setThemeChoice({ kind: 'system' }),
+        IPC_CHANNELS.setThemeChoice,
+        [{ kind: 'system' }],
+        APPEARANCE,
       ],
-    ]);
+      [() => bridge.removeTheme(file), IPC_CHANNELS.removeTheme, [file], APPEARANCE],
+      [() => bridge.addTheme(), IPC_CHANNELS.addTheme, [], added],
+      [() => bridge.addTheme(), IPC_CHANNELS.addTheme, [], { kind: 'refused', refused }],
+    ] as const;
+    for (const [request, channel, values, answer] of asked) {
+      electron.invoke.mockResolvedValueOnce({ ok: true, value: answer });
+      electron.invoke.mockResolvedValueOnce({ ok: true, value: wrong });
+      expect(await request()).toEqual({ ok: true, value: answer });
+      expect(await request()).toEqual({ ok: false, error: { code: 'TASK_FAILED' } });
+      expect(electron.invoke.mock.calls.slice(-2)).toEqual([
+        [channel, ...values],
+        [channel, ...values],
+      ]);
+      expect(error.mock.lastCall).toEqual([
+        `The main process answered ${channel} with an unexpected value:`,
+        wrong,
+      ]);
+    }
+    electron.invoke.mockResolvedValueOnce({ ok: true, value: null });
+    expect(await bridge.openThemesFolder()).toEqual({ ok: true, value: null });
+    expect(electron.invoke.mock.lastCall).toEqual([IPC_CHANNELS.openThemesFolder]);
   });
 
-  it('tells the page each theme chosen in another window, once it listens, and logs a theme of another shape', async () => {
+  it('tells the page each appearance chosen in another window, once it listens, and logs one of another shape', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const bridge = await loadBridge();
     /** Tells the page that another window chose a theme, as the main process does. */
     const change = (value: unknown): void => {
-      electron.listeners.get(IPC_CHANNELS.themeChanged)?.({}, value);
+      electron.listeners.get(IPC_CHANNELS.appearanceChanged)?.({}, value);
     };
-    change({ kind: 'system' });
+    change(APPEARANCE);
     const told: unknown[] = [];
-    bridge.onThemeChanged((choice) => told.push(choice));
-    change({ kind: 'official', theme: 'graphite' });
-    change({ kind: 'official', theme: 'night' });
-    expect(told).toEqual([{ kind: 'official', theme: 'graphite' }]);
+    bridge.onAppearanceChanged((appearance) => told.push(appearance));
+    change(APPEARANCE);
+    change({ kind: 'system' });
+    expect(told).toEqual([APPEARANCE]);
     expect(error.mock.calls).toEqual([
-      [
-        'The main process sent a theme of an unexpected shape:',
-        { kind: 'official', theme: 'night' },
-      ],
+      ['The main process sent an appearance of an unexpected shape:', { kind: 'system' }],
     ]);
   });
 

@@ -1,4 +1,5 @@
 import { flushSync } from 'svelte';
+import { requireThemeFileName } from '../../core/theme/theme-file';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeAppContext, settle } from './testing/fake-app-context';
 import { listenForUnexpectedErrors, startInterface } from './start-interface';
@@ -75,9 +76,10 @@ describe('startInterface', () => {
 
   it('reads the theme chosen on this computer before showing the interface, and shows the next one chosen', async () => {
     const { app } = await started((fake) => {
-      fake.control.appearance.choiceResult = {
-        ok: true,
-        value: { kind: 'official', theme: 'graphite' },
+      const { appearance } = fake.control;
+      appearance.shown = {
+        ...appearance.shown,
+        choice: { kind: 'official', theme: 'graphite' },
       };
     });
     const style = document.documentElement.style;
@@ -93,19 +95,41 @@ describe('startInterface', () => {
     ]);
   });
 
+  it('tells the user, until they dismiss it, that the theme chosen can no longer be used', async () => {
+    const { app } = await started(({ control: { appearance } }) => {
+      appearance.shown = {
+        ...appearance.shown,
+        lostTheme: requireThemeFileName('harbour.tasklace-theme'),
+      };
+    });
+    expect(app.notices.map(({ kind, text, lasting }) => [kind, text, lasting])).toEqual([
+      [
+        'warning',
+        'The theme in “harbour.tasklace-theme” can no longer be used, so Tasklace shows Sand & Graphite again.',
+        true,
+      ],
+    ]);
+  });
+
   it('shows nothing until the theme chosen on this computer is known, so that the page never shows another first', async () => {
     const fake = fakeAppContext();
     const answer =
-      Promise.withResolvers<Awaited<ReturnType<typeof fake.context.bridge.themeChoice>>>();
+      Promise.withResolvers<Awaited<ReturnType<typeof fake.context.bridge.appearance>>>();
     const context = {
       ...fake.context,
-      bridge: { ...fake.context.bridge, themeChoice: () => answer.promise },
+      bridge: { ...fake.context.bridge, appearance: () => answer.promise },
     };
     const root = addRoot();
     const starting = startInterface(document, context, () => undefined);
     await settle();
     expect([root.dataset['started'], root.childElementCount]).toEqual([undefined, 0]);
-    answer.resolve({ ok: true, value: { kind: 'official', theme: 'graphite' } });
+    answer.resolve({
+      ok: true,
+      value: {
+        ...fake.control.appearance.shown,
+        choice: { kind: 'official', theme: 'graphite' },
+      },
+    });
     await starting;
     expect(root.dataset['started']).toBe('true');
     expect(document.documentElement.style.getPropertyValue('--color-background')).toBe('#1B1A18');

@@ -90,6 +90,11 @@ Off by default, each one turned on per project:
 - Every 1.x version shares a plan with every other 1.x version, and a relay of any 1.x version serves them all ([compatibility](docs/compatibility.md)).
 - A shared plan keeps going on its own: a lost connection comes back without any action, on the local network someone else takes over when the host leaves, and changes made offline are shared on return, or kept in a copy of your own when you were in read only.
 
+### Themes
+
+- A light theme, a dark one, or the same as the system, chosen on each computer and never written in a plan.
+- Custom themes: a small file of 17 colors, checked before use, with a warning when some are too close to read easily ([how to write one](docs/themes.md)).
+
 ## Install
 
 Download Tasklace from the [releases](https://github.com/GFayrr/tasklace/releases).
@@ -276,7 +281,7 @@ src/main/            Electron main process: window, security, files, file worker
 src/preload/         minimal typed bridge between the page and the main process
 src/renderer/        Svelte user interface: theme, messages, schedule worker, components, printed pages
 relay/               relay server (Node.js and ws), its Dockerfile and Docker Compose file with Caddy
-docs/                roadmap, the guide to setting up a relay, the description of the file format and the compatibility between versions
+docs/                roadmap, the guide to setting up a relay, the description of the file format, the compatibility between versions and how to write a theme
 tests/e2e/           end-to-end journeys in the running application (Playwright)
 tests/file/          .tasklace files with real compression and generated decompression bombs
 tests/fixtures/      large test projects and PDF sample plans generated from fixed seeds

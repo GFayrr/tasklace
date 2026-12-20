@@ -37,11 +37,13 @@ import type {
   FileAssociation,
   OutsideRequest,
   SetupState,
+  Appearance,
+  FileFailure,
+  ThemeAddition,
 } from '../../../preload/bridge-contract';
 import type { RelayOutgoing } from '../../../core/collaboration/relay/relay-member';
 import english from '../../locales/en.json';
 import type { Scheduler, ScheduleListener } from '../../schedule/scheduler';
-import type { ThemeChoice } from '../../../core/theme/theme-choice';
 import { AppState, type AppContext } from '../app-state.svelte';
 
 export const OPENED_DOCUMENT_ID = requireDocumentId('22222222-2222-4222-8222-222222222222');
@@ -93,9 +95,11 @@ export interface FakeSetup {
 }
 
 export interface FakeAppearance {
-  choiceResult: BridgeResult<ThemeChoice>;
-  setResult: BridgeResult<null>;
-  listener: ((choice: ThemeChoice) => void) | null;
+  shown: Appearance;
+  failure: FileFailure | null;
+  addResult: BridgeResult<ThemeAddition>;
+  folderResult: BridgeResult<null>;
+  listener: ((appearance: Appearance) => void) | null;
   systemPrefersDark: boolean;
   systemListener: ((event: { readonly matches: boolean }) => void) | null;
   readonly requests: (readonly [string, ...unknown[]])[];
@@ -258,8 +262,16 @@ export function fakeBridge(): {
       requests: [],
     },
     appearance: {
-      choiceResult: { ok: true, value: { kind: 'official', theme: 'sand-graphite' } },
-      setResult: { ok: true, value: null },
+      shown: {
+        choice: { kind: 'official', theme: 'sand-graphite' },
+        customThemes: [],
+        refusedThemes: [],
+        unreadThemes: 0,
+        lostTheme: null,
+      },
+      failure: null,
+      addResult: { ok: false, error: { code: 'CANCELLED' } },
+      folderResult: { ok: true, value: null },
       listener: null,
       systemPrefersDark: false,
       systemListener: null,
@@ -280,6 +292,18 @@ export function fakeBridge(): {
   const askedSetup = <T>(request: readonly [string, ...unknown[]], value: T): Promise<T> => {
     setup.requests.push(request);
     return Promise.resolve(value);
+  };
+  /** Records a request about the themes and answers it with the appearance it leads to, or the failure set. */
+  const askedAppearance = (
+    request: readonly [string, ...unknown[]],
+    changes: Partial<Appearance> = {},
+  ): Promise<BridgeResult<Appearance>> => {
+    appearance.requests.push(request);
+    if (appearance.failure !== null) {
+      return Promise.resolve({ ok: false, error: appearance.failure });
+    }
+    appearance.shown = { ...appearance.shown, ...changes };
+    return Promise.resolve({ ok: true, value: appearance.shown });
   };
   /** Records a request about versions and answers it with a value. */
   const askedUpdates = <T>(request: readonly [string, ...unknown[]], value: T): Promise<T> => {
@@ -400,18 +424,25 @@ export function fakeBridge(): {
     setupState: () => askedSetup(['setupState'], setup.stateResult),
     finishWelcome: (choices) => askedSetup(['finishWelcome', choices], setup.finishResult),
     setFileAssociation: (on) => askedSetup(['setFileAssociation', on], setup.associationResult),
-    themeChoice: () => {
-      appearance.requests.push(['themeChoice']);
-      return Promise.resolve(appearance.choiceResult);
+    appearance: () => askedAppearance(['appearance']),
+    setThemeChoice: (choice) =>
+      askedAppearance(['setThemeChoice', choice], { choice, lostTheme: null }),
+    addTheme: () => {
+      appearance.requests.push(['addTheme']);
+      return Promise.resolve(appearance.addResult);
     },
-    setThemeChoice: (choice) => {
-      appearance.requests.push(['setThemeChoice', choice]);
-      return Promise.resolve(appearance.setResult);
+    removeTheme: (file) =>
+      askedAppearance(['removeTheme', file], {
+        customThemes: appearance.shown.customThemes.filter((theme) => theme.fileName !== file),
+      }),
+    openThemesFolder: () => {
+      appearance.requests.push(['openThemesFolder']);
+      return Promise.resolve(appearance.folderResult);
     },
     onOutsideRequest: (listener) => {
       setup.listener = listener;
     },
-    onThemeChanged: (listener) => {
+    onAppearanceChanged: (listener) => {
       appearance.listener = listener;
     },
     sendToRelay: (outgoing) => {

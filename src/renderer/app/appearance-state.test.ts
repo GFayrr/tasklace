@@ -3,7 +3,10 @@ import { GRAPHITE } from '../../core/theme/graphite';
 import { SAND_GRAPHITE } from '../../core/theme/sand-graphite';
 import { AppearanceState } from './appearance-state.svelte';
 import { AppState } from './app-state.svelte';
-import { fakeAppContext } from './testing/fake-app-context';
+import { fakeAppContext, type FakeBridgeControl } from './testing/fake-app-context';
+import { customTheme, PASTEL_COLORS } from '../../core/testing/custom-themes';
+import { findContrastIssues } from '../../core/theme/contrast';
+import type { ThemeChoice } from '../../core/theme/theme-choice';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -19,10 +22,15 @@ function appearanceOf(systemPrefersDark = false) {
   };
 }
 
+/** Makes the main process answer that a theme is chosen. */
+function choose({ appearance }: FakeBridgeControl, choice: ThemeChoice): void {
+  appearance.shown = { ...appearance.shown, choice };
+}
+
 describe('AppearanceState', () => {
   it('shows Sand & Graphite until it asks the main process, then the theme chosen', async () => {
     const { appearance, control } = appearanceOf();
-    control.appearance.choiceResult = { ok: true, value: { kind: 'official', theme: 'graphite' } };
+    choose(control, { kind: 'official', theme: 'graphite' });
     expect([appearance.choice, appearance.theme]).toEqual([
       { kind: 'official', theme: 'sand-graphite' },
       SAND_GRAPHITE,
@@ -32,14 +40,14 @@ describe('AppearanceState', () => {
       { kind: 'official', theme: 'graphite' },
       GRAPHITE,
     ]);
-    expect(control.appearance.requests).toEqual([['themeChoice']]);
+    expect(control.appearance.requests).toEqual([['appearance']]);
   });
 
   it('keeps Sand & Graphite when the theme cannot be read, logging why', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { appearance, control } = appearanceOf(true);
-    control.appearance.choiceResult = { ok: false, error: { code: 'READ_FAILED' } };
-    await appearance.load();
+    control.appearance.failure = { code: 'READ_FAILED' };
+    expect(await appearance.load()).toBeNull();
     expect(appearance.theme).toBe(SAND_GRAPHITE);
     expect(warn.mock.calls).toEqual([
       ['The theme chosen on this computer could not be read:', 'READ_FAILED'],
@@ -48,7 +56,7 @@ describe('AppearanceState', () => {
 
   it('follows the system, at once and when it changes, for the choice of the system', async () => {
     const { appearance, control } = appearanceOf(true);
-    control.appearance.choiceResult = { ok: true, value: { kind: 'system' } };
+    choose(control, { kind: 'system' });
     await appearance.load();
     expect(appearance.theme).toBe(GRAPHITE);
     control.appearance.systemListener?.({ matches: false });
@@ -62,7 +70,7 @@ describe('AppearanceState', () => {
     const { appearance, control } = appearanceOf();
     expect(await appearance.choose({ kind: 'official', theme: 'graphite' })).toBe(true);
     expect(appearance.theme).toBe(GRAPHITE);
-    control.appearance.setResult = { ok: false, error: { code: 'WRITE_FAILED' } };
+    control.appearance.failure = { code: 'WRITE_FAILED' };
     expect(await appearance.choose({ kind: 'official', theme: 'sand-graphite' })).toBe(false);
     expect(appearance.theme).toBe(GRAPHITE);
     expect(control.appearance.requests).toEqual([
@@ -76,16 +84,114 @@ describe('AppearanceState', () => {
 
   it('shows the theme chosen in another window', () => {
     const { appearance, control } = appearanceOf();
-    control.appearance.listener?.({ kind: 'official', theme: 'graphite' });
+    control.appearance.listener?.({
+      ...control.appearance.shown,
+      choice: { kind: 'official', theme: 'graphite' },
+    });
     expect(appearance.theme).toBe(GRAPHITE);
   });
 
   it('gives the application state the theme it shows', async () => {
-    const { context, control } = fakeAppContext();
+    const { context } = fakeAppContext();
     const app = new AppState(context);
     expect(app.theme).toBe(SAND_GRAPHITE);
-    control.appearance.setResult = { ok: true, value: null };
     await app.appearance.choose({ kind: 'official', theme: 'graphite' });
     expect(app.theme).toBe(GRAPHITE);
+  });
+});
+
+describe('custom themes', () => {
+  const pastel = customTheme('pastel.tasklace-theme', 'Pastel', PASTEL_COLORS);
+  const harbour = customTheme('harbour.tasklace-theme', 'Harbour');
+
+  it('are shown with the files that cannot be used, and one can be chosen', async () => {
+    const { appearance, control } = appearanceOf();
+    const refusedThemes = [{ fileName: 'a', issue: { code: 'NOT_A_THEME' } }] as const;
+    control.appearance.shown = {
+      ...control.appearance.shown,
+      customThemes: [harbour, pastel],
+      refusedThemes,
+      unreadThemes: 2,
+      lostTheme: harbour.fileName,
+    };
+    expect(await appearance.load()).toBe(harbour.fileName);
+    expect(appearance.customThemes).toEqual([harbour, pastel]);
+    expect(appearance.refusedThemes).toBe(refusedThemes);
+    expect(appearance.unreadThemes).toBe(2);
+    await appearance.choose({ kind: 'custom', file: pastel.fileName });
+    expect(appearance.theme).toBe(PASTEL_COLORS);
+  });
+
+  it('are added from a file and shown at once, telling the pairs too close and the theme shown before', async () => {
+    const { appearance, control } = appearanceOf();
+    const previous: ThemeChoice = { kind: 'official', theme: 'graphite' };
+    await appearance.choose(previous);
+    control.appearance.addResult = {
+      ok: true,
+      value: {
+        kind: 'added',
+        file: pastel.fileName,
+        appearance: {
+          ...control.appearance.shown,
+          choice: { kind: 'custom', file: pastel.fileName },
+          customThemes: [harbour, pastel],
+        },
+      },
+    };
+    expect(await appearance.add()).toEqual({
+      kind: 'added',
+      name: 'Pastel',
+      contrastIssues: findContrastIssues(PASTEL_COLORS),
+      previous,
+    });
+    expect(appearance.theme).toBe(PASTEL_COLORS);
+  });
+
+  it('are not added when the user cancels, the file is refused or this computer fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { appearance, control } = appearanceOf();
+    expect(await appearance.add()).toEqual({ kind: 'cancelled' });
+    const refused = {
+      kind: 'refused',
+      refused: { fileName: 'a', issue: { code: 'NOT_A_THEME' } },
+    } as const;
+    control.appearance.addResult = { ok: true, value: refused };
+    expect(await appearance.add()).toEqual(refused);
+    control.appearance.addResult = { ok: false, error: { code: 'WRITE_FAILED' } };
+    expect(await appearance.add()).toEqual({ kind: 'failed' });
+    control.appearance.addResult = {
+      ok: true,
+      value: { kind: 'added', file: pastel.fileName, appearance: control.appearance.shown },
+    };
+    expect(await appearance.add()).toEqual({ kind: 'failed' });
+    expect(warn.mock.calls).toEqual([['The theme could not be added:', 'WRITE_FAILED']]);
+    expect(error.mock.calls).toEqual([
+      ['The theme pastel.tasklace-theme was added but is not among the themes.'],
+    ]);
+    expect(appearance.theme).toBe(SAND_GRAPHITE);
+  });
+
+  it('are removed, and their folder opens, telling when either fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { appearance, control } = appearanceOf();
+    control.appearance.shown = { ...control.appearance.shown, customThemes: [harbour, pastel] };
+    expect(await appearance.remove(harbour.fileName)).toBe(true);
+    expect(appearance.customThemes).toEqual([pastel]);
+    expect(await appearance.openFolder()).toBe(true);
+    control.appearance.failure = { code: 'WRITE_FAILED' };
+    control.appearance.folderResult = { ok: false, error: { code: 'READ_FAILED' } };
+    expect(await appearance.remove(pastel.fileName)).toBe(false);
+    expect(await appearance.openFolder()).toBe(false);
+    expect(control.appearance.requests).toEqual([
+      ['removeTheme', harbour.fileName],
+      ['openThemesFolder'],
+      ['removeTheme', pastel.fileName],
+      ['openThemesFolder'],
+    ]);
+    expect(warn.mock.calls).toEqual([
+      ['The theme could not be removed:', 'WRITE_FAILED'],
+      ['The folder of themes could not be opened:', 'READ_FAILED'],
+    ]);
   });
 });
