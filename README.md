@@ -13,7 +13,7 @@
 A simple desktop application to create, edit, share and export Gantt charts, faithful to the rules of the Gantt method.
 
 > [!IMPORTANT]
-> Tasklace 1.0.0 is the first stable version: planning, project settings, PDF export, and real-time collaboration on a local network or through an end-to-end encrypted relay, for Linux and Windows. The Windows files are not signed, so Windows warns before running them, as the [code signing policy](#code-signing-policy) explains.
+> Tasklace 1.1.0 is a stable version: planning, project settings, themes, PDF export, and real-time collaboration on a local network or through an end-to-end encrypted relay, for Linux and Windows. The Windows files are not signed, so Windows warns before running them, as the [code signing policy](#code-signing-policy) explains.
 
 Tasklace is designed for students and professionals who want clear project plans without a steep learning curve. Every action should be obvious to a non-technical user: advanced features exist, but none is imposed.
 
@@ -91,8 +91,6 @@ Off by default, each one turned on per project:
 - A shared plan keeps going on its own: a lost connection comes back without any action, on the local network someone else takes over when the host leaves, and changes made offline are shared on return, or kept in a copy of your own when you were in read only.
 
 ### Themes
-
-Available from the version that follows 1.0.0.
 
 - A light theme, a dark one, or the same as the system, chosen on each computer and never written in a plan.
 - Custom themes: a small file of 17 colors, checked before use, with a warning when some are too close to read easily ([how to write one](docs/themes.md)).
@@ -211,6 +209,7 @@ Projects are saved automatically.
 - [x] End-to-end encrypted relay and deployment guide
 - [x] Portable Windows executable and installer (not signed)
 - [x] Linux packages, `.deb` and `.rpm`
+- [x] Dark theme and custom themes
 
 Linux is the priority, since it needs no paid certificate; Windows stays available with unsigned files, and the code stays cross-platform so that a macOS version can follow. The [roadmap](docs/roadmap.md) tells what comes next, what may come later and what is not planned.
 

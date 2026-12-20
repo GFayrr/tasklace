@@ -1,6 +1,6 @@
 # Roadmap
 
-_Last updated: 2026-12-19_
+_Last updated: 2026-12-20_
 
 This roadmap shows where Tasklace is heading: what is done, what comes next and what may come later. It states intent, not commitments, and gives no dates: Tasklace is a non-commercial project built in the open, and each step is finished only when it is reviewed and fully tested.
 
@@ -21,7 +21,7 @@ Version 1 is the first stable release: steps 1 to 10 below, for Linux first and 
 | 9    | Distribution                                         | Done   |
 | 10   | Linux package                                        | Done   |
 
-Once a step is done, only its status is kept here; its pull requests tell the rest. Version 1.0.0 is out for Linux, as `.deb` and `.rpm` packages, and for Windows, with the Windows files not signed. Every file written by any version opens in later versions, as [the file format](file-format.md) explains, and every 1.x version shares a plan with every other 1.x version, as [Compatibility between versions](compatibility.md) explains.
+Once a step is done, only its status is kept here; its pull requests tell the rest. Version 1.1.0, the latest, adds a dark theme and [custom themes](themes.md); it is out for Linux, as `.deb` and `.rpm` packages, and for Windows, with the Windows files not signed. Every file written by any version opens in later versions, as [the file format](file-format.md) explains, and every 1.x version shares a plan with every other 1.x version, as [Compatibility between versions](compatibility.md) explains.
 
 ## Later
 
@@ -29,7 +29,6 @@ Once a step is done, only its status is kept here; its pull requests tell the re
 - The renewal of the certificates of a relay on a public server, watched over several months: with Docker and Caddy, a public server already obtained its certificate on its own.
 - A macOS version, and more Linux packages: the code keeps what is specific to one system in a few small places.
 - Languages other than English.
-- Custom themes, so that a school or a company can apply its own visual identity. A theme would be a plain data file (colors only, never code or style sheets) dropped into a `themes` folder, and checked like any untrusted file. Official themes must pass WCAG AA contrasts; a custom theme whose contrasts fail would still be accepted with a warning.
 
 ## Not planned
 
