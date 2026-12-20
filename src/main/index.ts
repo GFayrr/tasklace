@@ -11,6 +11,7 @@ import {
   protocol,
   safeStorage,
   session,
+  shell,
 } from 'electron';
 import {
   APP_ENTRY_URL,
@@ -57,7 +58,7 @@ import {
 } from './log-file';
 import { createMainWindow, createPrintWindow } from './window';
 import {
-  readStoredThemeChoice,
+  readAppearance,
   registerAppearanceHandlers,
   themeSourceOf,
 } from './appearance/appearance-service';
@@ -83,6 +84,7 @@ const RELAY_LINK_STORE = 'relay-links.json';
 const UPDATE_SETTINGS_STORE = 'update-check.json';
 const SETUP_STORE = 'setup.json';
 const APPEARANCE_STORE = 'appearance.json';
+const THEMES_FOLDER = 'themes';
 const FILE_ICON = 'tasklace-file.ico';
 const log = createLogFile(
   join(app.getPath('userData'), LOG_FOLDER),
@@ -189,10 +191,13 @@ async function start(): Promise<void> {
     copy: thisCopy(),
     setCheck: updates.setCheck,
   });
-  const appearanceStore = join(app.getPath('userData'), APPEARANCE_STORE);
+  const appearancePlaces = {
+    storePath: join(app.getPath('userData'), APPEARANCE_STORE),
+    themesFolder: join(app.getPath('userData'), THEMES_FOLDER),
+  };
   registerAppearanceHandlers({
     assertTrusted,
-    storePath: appearanceStore,
+    ...appearancePlaces,
     setThemeSource: (source) => {
       nativeTheme.themeSource = source;
     },
@@ -200,14 +205,16 @@ async function start(): Promise<void> {
       BrowserWindow.getAllWindows()
         .map((each) => each.webContents)
         .filter((contents) => contents !== sender),
+    moveToTrash: (path) => shell.trashItem(path),
+    openFolder: (path) => shell.openPath(path),
   });
-  const themeChoice = await readStoredThemeChoice(appearanceStore);
-  nativeTheme.themeSource = themeSourceOf(themeChoice);
+  const { choice, customThemes } = await readAppearance(appearancePlaces);
+  nativeTheme.themeSource = themeSourceOf(choice, customThemes);
   installApplicationMenu(process.platform);
   const window = createMainWindow(
     preloadPath,
     iconPath,
-    themeOfChoice(themeChoice, nativeTheme.shouldUseDarkColors).background,
+    themeOfChoice(choice, nativeTheme.shouldUseDarkColors, customThemes).background,
   );
   logPageMessages(window.webContents, log);
   flushBeforeClosing(

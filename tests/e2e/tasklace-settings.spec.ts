@@ -1,8 +1,11 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { customTheme, PASTEL_COLORS, themeText } from '../../src/core/testing/custom-themes';
 import { closeDiscarding, launchApplication } from './application';
+import { answerDialogs } from './dialogs';
+import { picture } from './pictures';
 
 let userData: string;
 let application: ElectronApplication;
@@ -141,4 +144,76 @@ test('shows the dark theme at once once chosen, the window included, and keeps i
     .getByRole('radio', { name: /Same as the system/ })
     .check();
   await expect.poll(async () => (await shownTheme())[2]).toBe('system');
+});
+
+test('adds a custom theme, warns when its colors are too close, keeps it across a restart and gives way once its file is gone', async () => {
+  const given = join(userData, 'pastel.tasklace-theme');
+  const harbour = customTheme('harbour.tasklace-theme', 'Harbour');
+  const themesFolder = join(userData, 'themes');
+  await writeFile(given, themeText('Pastel', PASTEL_COLORS));
+  await page.getByRole('button', { name: 'Tasklace settings' }).click();
+  const settings = page.getByRole('dialog', { name: 'Tasklace settings' });
+  await answerDialogs(application, { open: given });
+  await settings.getByRole('button', { name: 'Add a theme…' }).click();
+  const question = page.getByRole('dialog', { name: '“Pastel” was added' });
+  await expect(question.getByRole('listitem').first()).toHaveText(
+    'Secondary text on background: 3:1, at least 4.5:1',
+  );
+  await picture(page, 'theme-warning');
+  await expect.poll(async () => (await shownTheme())[0]).toBe('rgb(255, 248, 242)');
+  await question.getByRole('button', { name: 'Go back to the previous theme' }).click();
+  await expect.poll(async () => (await shownTheme())[0]).toBe('rgb(247, 246, 243)');
+  await writeFile(given, 'not a theme');
+  await settings.getByRole('button', { name: 'Add a theme…' }).click();
+  await expect(settings.getByRole('alert')).toHaveText(
+    '“pastel.tasklace-theme” cannot be used. It is not a Tasklace theme.',
+  );
+  expect(await readdir(themesFolder)).toEqual(['pastel.tasklace-theme']);
+
+  await writeFile(join(themesFolder, harbour.fileName), themeText(harbour.name));
+  await settings.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Tasklace settings' }).click();
+  await settings.getByRole('radio', { name: /Harbour/ }).check();
+  await expect.poll(shownTheme).toEqual(['rgb(27, 26, 24)', 'dark', 'dark']);
+  await picture(page, 'theme-cards');
+  await settings.getByRole('button', { name: 'Done' }).click();
+  await closeDiscarding(application, page);
+  await launch();
+  expect(await shownTheme()).toEqual(['rgb(27, 26, 24)', 'dark', 'dark']);
+
+  await closeDiscarding(application, page);
+  await rm(join(themesFolder, harbour.fileName));
+  await launch();
+  expect(await shownTheme()).toEqual(['rgb(247, 246, 243)', 'light', 'light']);
+  await expect(page.getByText(/“harbour\.tasklace-theme” can no longer be used/)).toBeVisible();
+});
+
+test('removes a custom theme to the trash of the system and opens the themes folder', async () => {
+  const themesFolder = join(userData, 'themes');
+  await application.evaluate(({ shell }) => {
+    const asked: string[][] = [];
+    Object.assign(globalThis, { askedOfSystem: asked });
+    shell.trashItem = (path) => {
+      asked.push(['trash', path]);
+      return Promise.resolve();
+    };
+    shell.openPath = (path) => {
+      asked.push(['open', path]);
+      return Promise.resolve('');
+    };
+  });
+  await page.getByRole('button', { name: 'Tasklace settings' }).click();
+  const settings = page.getByRole('dialog', { name: 'Tasklace settings' });
+  await settings.getByRole('button', { name: 'Open the themes folder' }).click();
+  await expect.poll(() => readdir(userData)).toContain('themes');
+  await writeFile(join(themesFolder, 'harbour.tasklace-theme'), themeText('Harbour'));
+  await settings.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Tasklace settings' }).click();
+  await settings.getByRole('button', { name: 'Remove the theme “Harbour”' }).click();
+  await expect
+    .poll(() => application.evaluate(() => Reflect.get(globalThis, 'askedOfSystem') as unknown))
+    .toEqual([
+      ['open', themesFolder],
+      ['trash', join(themesFolder, 'harbour.tasklace-theme')],
+    ]);
 });

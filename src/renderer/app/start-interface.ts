@@ -28,7 +28,7 @@ export async function startInterface(
     throw new Error('The page has no application root.');
   }
   const app = new AppState(context);
-  await app.appearance.load();
+  await app.loadAppearance();
   context.bridge.onFlushRequested(() =>
     app.prepareClose().catch((error: unknown) => {
       app.reportUnexpectedError(error);

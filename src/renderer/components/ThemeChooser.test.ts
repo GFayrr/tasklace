@@ -3,7 +3,10 @@ import { AppState } from '../app/app-state.svelte';
 import { fakeAppContext, settle } from '../app/testing/fake-app-context';
 import english from '../locales/en.json';
 import App from './App.svelte';
-import { button, click, render, update } from './testing/render';
+import { button, click, render, single, update } from './testing/render';
+import type { Appearance } from '../../preload/bridge-contract';
+import { customTheme, PASTEL_COLORS } from '../../core/testing/custom-themes';
+import { findContrastIssues } from '../../core/theme/contrast';
 
 const TEXT = english.tasklace;
 
@@ -13,12 +16,15 @@ afterEach(() => {
 });
 
 /** Renders the welcome screen and opens the settings of this computer. */
-async function openSettings() {
+async function openSettings(changes: Partial<Appearance> = {}) {
   const fake = fakeAppContext();
+  const { appearance } = fake.control;
+  appearance.shown = { ...appearance.shown, ...changes };
   const app = new AppState(fake.context);
-  await app.appearance.load();
   const root = render(App, { app });
   click(button(root, TEXT.footerLink));
+  await settle();
+  update();
   return { app, root, ...fake };
 }
 
@@ -62,7 +68,7 @@ describe('the choice of a theme', () => {
     const { root, control } = await openSettings();
     await pick(root, 1);
     expect(control.appearance.requests).toEqual([
-      ['themeChoice'],
+      ['appearance'],
       ['setThemeChoice', { kind: 'official', theme: 'graphite' }],
     ]);
     expect(cardsIn(root).map(([, , chosen]) => chosen)).toEqual([false, true, false]);
@@ -75,20 +81,186 @@ describe('the choice of a theme', () => {
   it('says a theme could not be kept and keeps the card of the theme shown', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { root, control } = await openSettings();
-    control.appearance.setResult = { ok: false, error: { code: 'WRITE_FAILED' } };
+    control.appearance.failure = { code: 'WRITE_FAILED' };
     await pick(root, 1);
     expect(root.querySelector('[role="alert"]')?.textContent).toBe(TEXT.themeNotKept);
     expect(cardsIn(root).map(([, , chosen]) => chosen)).toEqual([true, false, false]);
     expect(document.documentElement.style.getPropertyValue('--color-background')).toBe('#F7F6F3');
-    control.appearance.setResult = { ok: true, value: null };
+    control.appearance.failure = null;
     await pick(root, 1);
     expect(root.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('follows a theme chosen in another window', async () => {
     const { root, control } = await openSettings();
-    control.appearance.listener?.({ kind: 'system' });
+    control.appearance.listener?.({ ...control.appearance.shown, choice: { kind: 'system' } });
     update();
     expect(cardsIn(root).map(([, , chosen]) => chosen)).toEqual([false, false, true]);
+  });
+});
+
+const CUSTOM = TEXT.customThemes;
+const HARBOUR = customTheme('harbour.tasklace-theme', 'Harbour');
+const PASTEL = customTheme('pastel.tasklace-theme', 'Pastel', PASTEL_COLORS);
+
+/** Clicks a button and waits for what it started. */
+async function press(root: ParentNode, name: string): Promise<void> {
+  click(button(root, name));
+  await settle();
+  update();
+}
+
+/** Opens the settings and adds a theme from a file, which the main process answers as added. */
+async function addTheme(theme: typeof HARBOUR) {
+  const opened = await openSettings({ choice: { kind: 'official', theme: 'graphite' } });
+  const { appearance } = opened.control;
+  appearance.shown = {
+    ...appearance.shown,
+    choice: { kind: 'custom', file: theme.fileName },
+    customThemes: [theme],
+  };
+  appearance.addResult = {
+    ok: true,
+    value: { kind: 'added', file: theme.fileName, appearance: appearance.shown },
+  };
+  await press(opened.root, CUSTOM.add);
+  return opened;
+}
+
+/** Finds the window asking whether to keep a theme whose colors are too close. */
+function question(root: ParentNode): HTMLDialogElement | null {
+  return root.querySelector('#theme-contrast-title')?.closest('dialog') ?? null;
+}
+
+describe('custom themes', () => {
+  it('have their cards after the official ones, with their file and what is wrong with the others', async () => {
+    const { root } = await openSettings({
+      choice: { kind: 'custom', file: HARBOUR.fileName },
+      customThemes: [HARBOUR, PASTEL],
+      refusedThemes: [
+        { fileName: 'a.tasklace-theme', issue: { code: 'MISSING_COLOR', color: 'gridLine' } },
+      ],
+      unreadThemes: 1,
+    });
+    expect(cardsIn(root).slice(3)).toEqual([
+      ['Harbour', 'Custom · from harbour.tasklace-theme', true],
+      ['Pastel', 'Custom · from pastel.tasklace-theme', false],
+    ]);
+    expect([...root.querySelectorAll('.refused')].map((each) => each.textContent)).toEqual([
+      '“a.tasklace-theme” cannot be used. The color “gridLine” is missing.',
+      '1 more theme file is not shown: Tasklace reads at most 64.',
+    ]);
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('are read again each time the settings open, telling of a theme that was lost', async () => {
+    const { app, root, control } = await openSettings();
+    app.closeTasklaceSettings();
+    update();
+    control.appearance.shown = {
+      ...control.appearance.shown,
+      customThemes: [PASTEL],
+      lostTheme: HARBOUR.fileName,
+    };
+    app.openTasklaceSettings();
+    update();
+    await settle();
+    update();
+    expect(control.appearance.requests).toEqual([['appearance'], ['appearance']]);
+    expect(cardsIn(root)).toHaveLength(4);
+    expect(single(root, '[role="alert"]').textContent).toBe(
+      'The theme in “harbour.tasklace-theme” can no longer be used, so Tasklace shows Sand & Graphite again.',
+    );
+  });
+
+  it('show at once when added, without a question when every color reads well', async () => {
+    const { root } = await addTheme(HARBOUR);
+    expect(cardsIn(root).at(-1)).toEqual(['Harbour', 'Custom · from harbour.tasklace-theme', true]);
+    expect(question(root)).toBeNull();
+  });
+
+  it('are kept after a warning naming the first pairs too close, in colors that always read well', async () => {
+    const { app, root } = await addTheme(PASTEL);
+    const dialog = question(root);
+    const others = findContrastIssues(PASTEL_COLORS).length - 4;
+    expect(dialog?.open).toBe(true);
+    expect(dialog?.querySelector('h3')?.textContent).toBe('“Pastel” was added');
+    const items = [...(dialog?.querySelectorAll('li') ?? [])].map((item) => item.textContent);
+    expect(items).toHaveLength(5);
+    expect(items[0]).toBe('Secondary text on background: 3:1, at least 4.5:1');
+    expect(items[4]).toBe(`and ${String(others)} more`);
+    expect(dialog?.parentElement?.style.getPropertyValue('--color-text')).toBe('#1C1B19');
+    expect(dialog?.parentElement?.style.getPropertyValue('--color-surface')).toBe('#FFFFFF');
+    await press(root, CUSTOM.keep);
+    expect(question(root)).toBeNull();
+    expect(app.appearance.choice).toEqual({ kind: 'custom', file: PASTEL.fileName });
+  });
+
+  it('give way to the theme shown before when the user goes back, the theme staying in the list', async () => {
+    const { app, root } = await addTheme(PASTEL);
+    await press(root, CUSTOM.goBack);
+    expect(question(root)).toBeNull();
+    expect(app.appearance.choice).toEqual({ kind: 'official', theme: 'graphite' });
+    expect(cardsIn(root).map(([name, , chosen]) => [name, chosen])).toEqual([
+      ['Sand & Graphite', false],
+      ['Graphite', true],
+      ['Same as the system', false],
+      ['Pastel', false],
+    ]);
+  });
+
+  it('are not added from a file refused or that could not be copied, nor when the user cancels', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { root, control } = await openSettings();
+    await press(root, CUSTOM.add);
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    const issue = { code: 'INVALID_COLOR', color: 'warning', written: 'orange' } as const;
+    control.appearance.addResult = {
+      ok: true,
+      value: { kind: 'refused', refused: { fileName: 'sunset.tasklace-theme', issue } },
+    };
+    await press(root, CUSTOM.add);
+    expect(single(root, '[role="alert"]').textContent).toBe(
+      '“sunset.tasklace-theme” cannot be used. The color “warning” is written “orange”; write it as # and six hexadecimal digits, for example #855A15.',
+    );
+    control.appearance.addResult = { ok: false, error: { code: 'WRITE_FAILED' } };
+    await press(root, CUSTOM.add);
+    expect(single(root, '[role="alert"]').textContent).toBe(CUSTOM.notAdded);
+  });
+
+  it('are removed by their own button, the list being read again when the file could not be', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { root, control } = await openSettings({ customThemes: [HARBOUR, PASTEL] });
+    await press(root, 'Remove the theme “Harbour”');
+    expect(cardsIn(root).map(([name]) => name)).not.toContain('Harbour');
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    control.appearance.failure = { code: 'WRITE_FAILED' };
+    await press(root, 'Remove the theme “Pastel”');
+    expect(control.appearance.requests.slice(-2)).toEqual([
+      ['removeTheme', PASTEL.fileName],
+      ['appearance'],
+    ]);
+    expect(single(root, '[role="alert"]').textContent).toBe(CUSTOM.notRemoved);
+  });
+
+  it('open their folder, telling when it does not open', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { root, control } = await openSettings();
+    await press(root, CUSTOM.openFolder);
+    expect(control.appearance.requests.at(-1)).toEqual(['openThemesFolder']);
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    control.appearance.folderResult = { ok: false, error: { code: 'READ_FAILED' } };
+    await press(root, CUSTOM.openFolder);
+    expect(single(root, '[role="alert"]').textContent).toBe(CUSTOM.folderNotOpened);
+  });
+
+  it('report an unexpected error and give their buttons back', async () => {
+    const { app, root } = await openSettings();
+    const fault = new Error('broken on purpose');
+    vi.spyOn(app.appearance, 'openFolder').mockRejectedValueOnce(fault);
+    const reported = vi.spyOn(app, 'reportUnexpectedError').mockImplementation(() => undefined);
+    await press(root, CUSTOM.openFolder);
+    expect(reported.mock.calls).toEqual([[fault]]);
+    expect(button(root, CUSTOM.openFolder).disabled).toBe(false);
   });
 });

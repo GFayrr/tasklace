@@ -1,15 +1,10 @@
-import { open, stat, type FileHandle } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import * as Y from 'yjs';
 import { ownCopyName } from '../core/collaboration/own-copy';
 import type { CsvWarning } from '../core/exchange/csv/csv-rows';
 import { importProjectCsv, type CsvImportOptions } from '../core/exchange/csv/project-csv-import';
 import { importProjectJson } from '../core/exchange/project-json';
-import {
-  MAX_CSV_FILE_BYTES,
-  MAX_FILE_BYTES,
-  MAX_JSON_FILE_BYTES,
-  UNITS_PER_MEBI,
-} from '../core/limits';
+import { MAX_CSV_FILE_BYTES, MAX_FILE_BYTES, MAX_JSON_FILE_BYTES } from '../core/limits';
 import {
   checkStateToSave,
   copySharedState,
@@ -28,6 +23,7 @@ import { createSharedDocument, type DocumentId } from '../core/shared/shared-doc
 import type { FileFailure } from '../preload/bridge-contract';
 import { localCopyPath, saveLocalCopy, setLocalCopyAside } from './local-copies';
 import { MissingCharacter, TooLargePdf, writeDirectPdf, type PrintFonts } from './pdf/direct-pdf';
+import { readBytes } from './limited-read';
 import { isMissingFile, isSystemError } from './stored-files';
 import { writeFileSafely } from './safe-write';
 import { zlibCompressor } from './zlib-compressor';
@@ -144,7 +140,6 @@ export function isResultOf<T extends FileTask>(task: T, value: unknown): value i
   return kind === OUTCOME_KINDS[task.kind];
 }
 
-const READ_CHUNK_BYTES = 16 * UNITS_PER_MEBI;
 const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 /** Runs one file task: reading and checking a project file or an import, writing a project and its local copy, or writing a checked document as a PDF without the browser. */
@@ -472,54 +467,6 @@ async function attemptWrite(what: string, write: () => Promise<void>): Promise<b
       return false;
     }
     throw error;
-  }
-}
-
-/** Reads the bytes of a regular file through a single handle, checking its size on that same handle and reading at most one byte past the limit, so that a file growing or replaced meanwhile, or a device, can never be read without bound. */
-async function readBytes(path: string, limit: number): Promise<Result<Uint8Array, FileFailure>> {
-  let handle: FileHandle | null = null;
-  try {
-    handle = await open(path, 'r');
-    const details = await handle.stat();
-    if (!details.isFile()) {
-      console.error(`${path} is not a regular file, so it cannot be read.`);
-      return failure({ code: 'READ_FAILED' });
-    }
-    if (details.size > limit) {
-      return failure({ code: 'TOO_LARGE' });
-    }
-    return await readAtMost(handle, limit);
-  } catch (error) {
-    if (isSystemError(error)) {
-      console.error('The file could not be read:', error);
-      return failure({ code: 'READ_FAILED' });
-    }
-    throw error;
-  } finally {
-    await handle?.close().catch((error: unknown) => {
-      console.error('The file read could not be closed:', error);
-    });
-  }
-}
-
-/** Reads a file handle up to one byte past a limit, refusing a file that turns out larger than the limit. */
-async function readAtMost(
-  handle: FileHandle,
-  limit: number,
-): Promise<Result<Uint8Array, FileFailure>> {
-  const buffer = Buffer.alloc(Math.min(limit + 1, READ_CHUNK_BYTES));
-  const chunks: Buffer[] = [];
-  let total = 0;
-  for (;;) {
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, total);
-    if (bytesRead === 0) {
-      return success(Buffer.concat(chunks, total));
-    }
-    total += bytesRead;
-    if (total > limit) {
-      return failure({ code: 'TOO_LARGE' });
-    }
-    chunks.push(Buffer.from(buffer.subarray(0, bytesRead)));
   }
 }
 

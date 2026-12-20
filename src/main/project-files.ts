@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, stat } from 'node:fs/promises';
-import { basename, dirname, extname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import {
   app,
   BrowserWindow,
@@ -34,6 +34,7 @@ import {
   readRecentIndex,
   readSuggestedName,
 } from './ipc-validators';
+import { fileExists, freePathIn } from './free-path';
 import { handleChannel, registerChannel, type ChannelHandler } from './ipc-channels';
 import { RefusedRequest, refuseMessage, type TrustCheck } from './ipc-trust';
 import { MESSAGES } from './messages';
@@ -52,7 +53,7 @@ import {
 } from './recent-projects';
 import { writeFileSafely } from './safe-write';
 import { createSerialQueue } from './serial-queue';
-import { isMissingFile, isSystemError } from './stored-files';
+import { isSystemError } from './stored-files';
 import { regionalFormatOf } from './system-regional-format';
 
 export interface ProjectFileServices {
@@ -105,7 +106,6 @@ const FILE_PLACEHOLDER = '{file}';
 const LOCAL_COPY_FOLDER = 'local-copies';
 const KEPT_FOLDER = 'kept-plans';
 const SHARED_FOLDER = 'shared-plans';
-const KEPT_NAME_ATTEMPTS = 64;
 const projects = new WeakMap<WebContents, WindowProject>();
 const saveInOrder = createSerialQueue();
 const offered = new WeakMap<WebContents, WindowProject>();
@@ -632,19 +632,6 @@ async function createdFolder(folder: string, holding: string): Promise<boolean> 
   }
 }
 
-/** Finds a path in a folder for a file name that no file uses yet, trying the name itself, then “name 2”, “name 3” and so on up to a limit, then a random identifier. */
-async function freePathIn(folder: string, fileName: string): Promise<string> {
-  const extension = extname(fileName);
-  const stem = fileName.slice(0, fileName.length - extension.length);
-  for (let number = 1; number <= KEPT_NAME_ATTEMPTS; number += 1) {
-    const path = join(folder, number === 1 ? fileName : `${stem} ${String(number)}${extension}`);
-    if (!(await fileExists(path))) {
-      return path;
-    }
-  }
-  return join(folder, `${randomUUID()}${extension}`);
-}
-
 /** Adds a project to the recent list, with the relay its plan is shared through when it is known, a list that cannot be read or written being only logged since the project itself is fine. */
 async function rememberRecentProject(
   services: ProjectFileServices,
@@ -764,23 +751,6 @@ async function mayReplace(window: Electron.BrowserWindow | null, path: string): 
       ? await dialog.showMessageBox(options)
       : await dialog.showMessageBox(window, options);
   return answer.response === REPLACE_BUTTON;
-}
-
-/** Tells whether a file can be found, a file that cannot be examined counting as missing so that the writing that follows reports the problem. */
-async function fileExists(path: string): Promise<boolean> {
-  try {
-    await stat(path);
-    return true;
-  } catch (error) {
-    if (isMissingFile(error)) {
-      return false;
-    }
-    if (isSystemError(error)) {
-      console.warn('A file could not be examined, so it counts as absent:', error);
-      return false;
-    }
-    throw error;
-  }
 }
 
 /** Returns where the recent projects are stored. */

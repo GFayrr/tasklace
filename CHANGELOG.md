@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Themes, chosen in Tasklace settings and kept on each computer, never in a plan: Sand & Graphite, the new dark theme Graphite, or the same as the system. The PDF keeps its white page whatever the theme.
+- Custom themes: a small file of 17 colors, added from Tasklace settings or put into the themes folder, with a warning when some of its colors are too close to read easily. `docs/themes.md` describes the file.
+
 ## [1.0.0] - 2026-12-19
 
 The first stable version, for Linux and Windows, with the Windows files still not signed.

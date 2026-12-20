@@ -12,6 +12,7 @@ import type { PrintDocument } from '../core/print/print-document';
 import type { Result } from '../core/result';
 import type { DocumentId } from '../core/shared/shared-document';
 import type { ThemeChoice } from '../core/theme/theme-choice';
+import type { CustomTheme, RefusedTheme, ThemeFileName } from '../core/theme/theme-file';
 import type { ValidationIssue } from '../core/validation/validation-issues';
 
 export const IPC_CHANNELS = {
@@ -70,9 +71,12 @@ export const IPC_CHANNELS = {
   finishWelcome: 'setup:finish-welcome',
   setFileAssociation: 'setup:set-file-association',
   relaySend: 'relay:send',
-  themeChoice: 'appearance:theme',
+  appearance: 'appearance:read',
   setThemeChoice: 'appearance:set-theme',
-  themeChanged: 'appearance:theme-changed',
+  addTheme: 'appearance:add-theme',
+  removeTheme: 'appearance:remove-theme',
+  openThemesFolder: 'appearance:open-themes-folder',
+  appearanceChanged: 'appearance:changed',
 } as const;
 
 export type ExchangeKind = 'json' | 'csv';
@@ -87,6 +91,18 @@ export type LaunchCheck = ReleaseCheck | { readonly kind: 'skipped' };
 export interface UpdateSettings {
   readonly checkForNewVersions: boolean;
 }
+
+export interface Appearance {
+  readonly choice: ThemeChoice;
+  readonly customThemes: readonly CustomTheme[];
+  readonly refusedThemes: readonly RefusedTheme[];
+  readonly unreadThemes: number;
+  readonly lostTheme: ThemeFileName | null;
+}
+
+export type ThemeAddition =
+  | { readonly kind: 'added'; readonly file: ThemeFileName; readonly appearance: Appearance }
+  | { readonly kind: 'refused'; readonly refused: RefusedTheme };
 
 export const UNREADABLE_OUTSIDE = ['file', 'link', 'newerLink'] as const;
 
@@ -399,10 +415,13 @@ export interface TasklaceBridge {
   readonly setupState: () => Promise<BridgeResult<SetupState>>;
   readonly finishWelcome: (choices: WelcomeChoices) => Promise<BridgeResult<FileAssociation>>;
   readonly setFileAssociation: (on: boolean) => Promise<BridgeResult<FileAssociation>>;
-  readonly themeChoice: () => Promise<BridgeResult<ThemeChoice>>;
-  readonly setThemeChoice: (choice: ThemeChoice) => Promise<BridgeResult<null>>;
+  readonly appearance: () => Promise<BridgeResult<Appearance>>;
+  readonly setThemeChoice: (choice: ThemeChoice) => Promise<BridgeResult<Appearance>>;
+  readonly addTheme: () => Promise<BridgeResult<ThemeAddition>>;
+  readonly removeTheme: (file: ThemeFileName) => Promise<BridgeResult<Appearance>>;
+  readonly openThemesFolder: () => Promise<BridgeResult<null>>;
   readonly onOutsideRequest: (listener: () => void) => void;
-  readonly onThemeChanged: (listener: (choice: ThemeChoice) => void) => void;
+  readonly onAppearanceChanged: (listener: (appearance: Appearance) => void) => void;
   readonly sendToRelay: (outgoing: RelayOutgoing) => void;
   readonly sendToCollaboration: (to: CollaborationTarget, message: Uint8Array) => void;
   readonly onCollaborationEvent: (listener: (event: CollaborationEvent) => void) => void;
@@ -450,8 +469,11 @@ export interface ChannelAnswers {
   readonly [IPC_CHANNELS.appVersion]: BridgeResult<string>;
   readonly [IPC_CHANNELS.openPrivacyPolicy]: BridgeResult<null>;
   readonly [IPC_CHANNELS.updateSettings]: BridgeResult<UpdateSettings>;
-  readonly [IPC_CHANNELS.themeChoice]: BridgeResult<ThemeChoice>;
-  readonly [IPC_CHANNELS.setThemeChoice]: BridgeResult<null>;
+  readonly [IPC_CHANNELS.appearance]: BridgeResult<Appearance>;
+  readonly [IPC_CHANNELS.setThemeChoice]: BridgeResult<Appearance>;
+  readonly [IPC_CHANNELS.addTheme]: BridgeResult<ThemeAddition>;
+  readonly [IPC_CHANNELS.removeTheme]: BridgeResult<Appearance>;
+  readonly [IPC_CHANNELS.openThemesFolder]: BridgeResult<null>;
   readonly [IPC_CHANNELS.setCheckForNewVersions]: BridgeResult<null>;
   readonly [IPC_CHANNELS.checkAtLaunch]: BridgeResult<LaunchCheck>;
   readonly [IPC_CHANNELS.checkNow]: BridgeResult<ReleaseCheck>;
@@ -525,8 +547,11 @@ export interface ChannelArguments {
   readonly [IPC_CHANNELS.setupState]: readonly [];
   readonly [IPC_CHANNELS.finishWelcome]: readonly [choices: WelcomeChoices];
   readonly [IPC_CHANNELS.setFileAssociation]: readonly [on: boolean];
-  readonly [IPC_CHANNELS.themeChoice]: readonly [];
+  readonly [IPC_CHANNELS.appearance]: readonly [];
   readonly [IPC_CHANNELS.setThemeChoice]: readonly [choice: ThemeChoice];
+  readonly [IPC_CHANNELS.addTheme]: readonly [];
+  readonly [IPC_CHANNELS.removeTheme]: readonly [file: ThemeFileName];
+  readonly [IPC_CHANNELS.openThemesFolder]: readonly [];
 }
 
 export type InvokeChannel = keyof ChannelAnswers & keyof ChannelArguments;

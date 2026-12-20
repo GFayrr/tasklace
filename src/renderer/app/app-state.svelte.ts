@@ -428,6 +428,15 @@ export class AppState {
     });
   }
 
+  /** Reads the theme chosen on this computer before the interface shows, telling the user when it can no longer be used. */
+  async loadAppearance(): Promise<void> {
+    const lost = await this.appearance.load();
+    if (lost !== null) {
+      const text = fillMessage(this.messages.tasklace.customThemes.lost, { file: lost });
+      this.#notify('warning', text, null, true);
+    }
+  }
+
   /** Gives the theme this computer shows. */
   get theme(): Theme {
     return this.appearance.theme;
