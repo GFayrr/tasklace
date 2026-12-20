@@ -31,6 +31,7 @@ import { runInFileWorker, startFileWorker } from './file-worker-client';
 import { createTrustCheck } from './ipc-trust';
 import {
   forgetWindowProject,
+  recentProjectsWritten,
   registerProjectFileHandlers,
   windowDocumentOf,
   windowProjectKind,
@@ -54,7 +55,7 @@ import {
   logPageMessages,
   logProcessErrors,
   logWorkerErrors,
-  writeLogBeforeQuitting,
+  finishBeforeQuitting,
 } from './log-file';
 import { createMainWindow, createPrintWindow } from './window';
 import {
@@ -94,7 +95,7 @@ const log = createLogFile(
 captureConsole(console, log);
 logProcessErrors(process);
 logChildProcessesGone(app);
-writeLogBeforeQuitting(app, log);
+finishBeforeQuitting(app, recentProjectsWritten, log);
 
 protocol.registerSchemesAsPrivileged([
   { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },

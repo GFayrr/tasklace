@@ -140,12 +140,18 @@ export interface QuittingApplication {
   exit(): void;
 }
 
-/** Holds the end of the application until the log has written every line it was given, then ends it at once, since asking to quit again would start the quitting over, so that the last errors before quitting are never lost. */
-export function writeLogBeforeQuitting(application: QuittingApplication, log: LogFile): void {
+/** Holds the end of the application until the last work has ended and the log has written every line it was given, then ends it at once, since asking to quit again would start the quitting over. */
+export function finishBeforeQuitting(
+  application: QuittingApplication,
+  lastWork: () => Promise<void>,
+  log: LogFile,
+): void {
   application.on('will-quit', (event) => {
     event.preventDefault();
-    void log.written().finally(() => {
-      application.exit();
-    });
+    void lastWork()
+      .finally(() => log.written())
+      .finally(() => {
+        application.exit();
+      });
   });
 }
