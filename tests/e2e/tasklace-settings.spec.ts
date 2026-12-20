@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { closeDiscarding, launchApplication } from './application';
+import { closeDiscarding, expectStarted, launchApplication } from './application';
 
 let userData: string;
 let application: ElectronApplication;
@@ -23,7 +23,7 @@ async function launch(): Promise<void> {
   application = await launchApplication(userData);
   page = await application.firstWindow();
   await page.setViewportSize({ width: 1440, height: 800 });
-  await expect(page.locator('#app')).toHaveAttribute('data-started', 'true');
+  await expectStarted(page);
 }
 
 /** Writes the day of a moment in the time zone of this computer, as the main process notes the day of a check. */

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { closeDiscarding, launchApplication } from './application';
+import { closeDiscarding, expectStarted, launchApplication } from './application';
 import { picture } from './pictures';
 import { addTask, taskRow } from './table';
 
@@ -42,7 +42,7 @@ async function launch(): Promise<Instance> {
   const application = await launchApplication(userData);
   const page = await application.firstWindow();
   await page.setViewportSize({ width: 1440, height: 800 });
-  await expect(page.locator('#app')).toHaveAttribute('data-started', 'true');
+  await expectStarted(page);
   const instance = { application, page, userData };
   instances.push(instance);
   return instance;

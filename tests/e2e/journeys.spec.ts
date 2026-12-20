@@ -10,7 +10,7 @@ import { readSharedProject } from '../../src/core/shared/shared-project';
 import { unwrap } from '../../src/core/testing/arbitraries';
 import { link, project, scheduleOrThrow, workTask } from '../../src/core/testing/project-builder';
 import { zlibCompressor } from '../../src/main/zlib-compressor';
-import { closeDiscarding, expectAllSaved, launchApplication } from './application';
+import { closeDiscarding, expectAllSaved, expectStarted, launchApplication } from './application';
 import { answerDialogs } from './dialogs';
 import { addTask, tableTexts, taskRow, typeInCell } from './table';
 
@@ -43,7 +43,7 @@ async function launch(): Promise<void> {
   application = await launchApplication(userData);
   page = await application.firstWindow();
   await page.setViewportSize({ width: 1440, height: 800 });
-  await expect(page.locator('#app')).toHaveAttribute('data-started', 'true');
+  await expectStarted(page);
 }
 
 /** Reads the project a .tasklace file holds, failing the test when it cannot be read. */

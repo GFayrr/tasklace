@@ -59,6 +59,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Download Electron before the tests, which would otherwise wait for it
+        run: npx --no install-electron
       - name: Run the application tests on a virtual screen (Linux)
         if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum npm run test:e2e

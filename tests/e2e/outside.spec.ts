@@ -12,7 +12,7 @@ import { createSharedDocument, requireDocumentId } from '../../src/core/shared/s
 import { seededRandom } from '../../src/core/testing/test-crypto';
 import { project, workTask } from '../../src/core/testing/project-builder';
 import { zlibCompressor } from '../../src/main/zlib-compressor';
-import { closeDiscarding, launchApplication } from './application';
+import { closeDiscarding, expectStarted, launchApplication } from './application';
 
 const SECOND_LAUNCH_LIMIT_MS = 20_000;
 const LINK = encodeRelayLink({
@@ -41,7 +41,7 @@ async function launch(lastArguments: readonly string[] = []): Promise<void> {
   application = await launchApplication(userData, {}, lastArguments);
   page = await application.firstWindow();
   await page.setViewportSize({ width: 1440, height: 800 });
-  await expect(page.locator('#app')).toHaveAttribute('data-started', 'true');
+  await expectStarted(page);
 }
 
 /** Writes a small project named after its file. */

@@ -16,7 +16,7 @@ import messages from '../../src/renderer/locales/en.json' with { type: 'json' };
 import { buildPrintDocument, type PrintSettings } from '../../src/renderer/print/print-pages';
 import type { MeasureText } from '../../src/renderer/print/print-text';
 import { SAND_GRAPHITE } from '../../src/renderer/theme/sand-graphite';
-import { closeDiscarding, launchApplication } from '../e2e/application';
+import { closeDiscarding, expectStarted, launchApplication } from '../e2e/application';
 import { answerDialogs } from '../e2e/dialogs';
 import { buildPdfSample, PDF_SAMPLE_SIZES, type PdfSampleSize } from '../fixtures/pdf-samples';
 
@@ -94,7 +94,7 @@ test.beforeAll(async () => {
   application = await launchApplication(await mkdtemp(join(tmpdir(), 'tasklace-pdf-compare-')));
   page = await application.firstWindow();
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.locator('#app')).toHaveAttribute('data-started', 'true');
+  await expectStarted(page);
 });
 
 test.afterAll(async () => {
