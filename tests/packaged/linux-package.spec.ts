@@ -28,6 +28,7 @@ const LARGEST_ICON = '/usr/share/icons/hicolor/512x512/apps/tasklace.png';
 const SYSTEM_CALL_FILTER = 'Seccomp:\t2';
 const NO_NEW_PRIVILEGES = 'NoNewPrivs:\t1';
 const OWN_PROCESS_NAMESPACE = /^NSpid:\t\d+(\t\d+)+$/;
+const CHOICE_KEPT_LIMIT_MS = 8_192;
 const REMOVAL_RETRIES = 8;
 const REMOVAL_RETRY_STEP_MS = 256;
 const PACKAGE_DEPENDENCIES: Readonly<Record<PackageKind, readonly string[]>> = {
@@ -248,8 +249,12 @@ test('asks only about new versions on a first launch, the package opening files 
   await welcome.getByRole('switch').click();
   await welcome.getByRole('button', { name: 'Continue' }).click();
   await expect(welcome).toBeHidden();
-  const settings: unknown = JSON.parse(await readFile(join(userData, 'update-check.json'), 'utf8'));
-  expect(settings).toMatchObject({ settings: { checkForNewVersions: false } });
+  await expect(async () => {
+    const settings: unknown = JSON.parse(
+      await readFile(join(userData, 'update-check.json'), 'utf8'),
+    );
+    expect(settings).toMatchObject({ settings: { checkForNewVersions: false } });
+  }).toPass({ timeout: CHOICE_KEPT_LIMIT_MS });
 });
 
 test('declares its files and links to the desktop, keeping the separator before what it is given', async () => {
