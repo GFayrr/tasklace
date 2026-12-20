@@ -1,4 +1,9 @@
-import type { Appearance, BridgeResult, TasklaceBridge } from '../../preload/bridge-contract';
+import type {
+  Appearance,
+  BridgeResult,
+  LostTheme,
+  TasklaceBridge,
+} from '../../preload/bridge-contract';
 import { findContrastIssues, type ContrastIssue } from '../../core/theme/contrast';
 import type { Theme } from '../../core/theme/theme';
 import {
@@ -34,8 +39,11 @@ export type AddedTheme =
       readonly previous: ThemeChoice;
     }
   | { readonly kind: 'refused'; readonly refused: RefusedTheme }
+  | { readonly kind: 'unchosen' }
   | { readonly kind: 'cancelled' }
   | { readonly kind: 'failed' };
+
+export type ChoiceOutcome = 'kept' | 'unusable' | 'failed';
 
 const INITIAL_APPEARANCE: Appearance = {
   choice: DEFAULT_THEME_CHOICE,
@@ -43,6 +51,8 @@ const INITIAL_APPEARANCE: Appearance = {
   refusedThemes: [],
   unreadThemes: 0,
   lostTheme: null,
+  isFolderUnread: false,
+  isChoiceUnread: false,
 };
 
 /** Holds the theme this computer shows: the choice and the custom themes kept by the main process, and whether the system prefers dark colors, for the choice that follows it. */
@@ -86,26 +96,51 @@ export class AppearanceState {
     return this.#appearance.unreadThemes;
   }
 
-  /** Asks the main process for the theme chosen on this computer and its custom themes, giving the file of a chosen theme that can no longer be used, and keeping what is shown and logging why when it cannot answer. */
-  async load(): Promise<ThemeFileName | null> {
-    const isRead = this.#take(
+  /** Gives the chosen theme that cannot be shown, with whether the choice of it is kept, or null. */
+  get lostTheme(): LostTheme | null {
+    return this.#appearance.lostTheme;
+  }
+
+  /** Tells whether the system could not read the folder of themes. */
+  get isFolderUnread(): boolean {
+    return this.#appearance.isFolderUnread;
+  }
+
+  /** Tells whether the system could not read which theme was chosen. */
+  get isChoiceUnread(): boolean {
+    return this.#appearance.isChoiceUnread;
+  }
+
+  /** Gives the pairs of colors of the theme shown that are too close to read easily, none for an official theme. */
+  get contrastIssues(): readonly ContrastIssue[] {
+    return findContrastIssues(this.theme);
+  }
+
+  /** Asks the main process for the theme chosen on this computer and its custom themes, telling whether it answered, and keeping what is shown and logging why when it could not. */
+  async load(): Promise<boolean> {
+    return this.#take(
       await this.#bridge.appearance(),
       'The theme chosen on this computer could not be read:',
     );
-    return isRead ? this.#appearance.lostTheme : null;
   }
 
-  /** Chooses a theme, which shows at once once this computer has kept it, telling whether it was kept and logging why not. */
-  async choose(choice: ThemeChoice): Promise<boolean> {
-    return this.#take(
-      await this.#bridge.setThemeChoice(choice),
-      'The theme could not be kept on this computer:',
-    );
+  /** Chooses a theme, which shows as soon as this computer has kept it, telling whether it was kept, cannot be used any more or could not be kept, and logging why not. */
+  async choose(choice: ThemeChoice): Promise<ChoiceOutcome> {
+    const result = await this.#bridge.setThemeChoice(choice);
+    if (this.#take(result, 'The theme could not be kept on this computer:')) {
+      return 'kept';
+    }
+    return !result.ok && result.error.code === 'READ_FAILED' ? 'unusable' : 'failed';
+  }
+
+  /** Gives the choice that leads back to the theme shown now, the default theme standing for a chosen one that cannot be shown. */
+  get choiceShown(): ThemeChoice {
+    return this.#appearance.lostTheme === null ? this.choice : DEFAULT_THEME_CHOICE;
   }
 
   /** Adds a theme from a file the user chooses and shows it, telling which of its colors are too close to read and which theme was shown before, or why it was not added. */
   async add(): Promise<AddedTheme> {
-    const previous = this.choice;
+    const previous = this.choiceShown;
     const result = await this.#bridge.addTheme();
     if (!result.ok) {
       if (result.error.code === 'CANCELLED') {
@@ -119,6 +154,9 @@ export class AppearanceState {
       return addition;
     }
     this.#appearance = addition.appearance;
+    if (addition.kind === 'unchosen') {
+      return { kind: 'unchosen' };
+    }
     const added = this.customThemes.find((theme) => theme.fileName === addition.file);
     if (added === undefined) {
       console.error(`The theme ${addition.file} was added but is not among the themes.`);

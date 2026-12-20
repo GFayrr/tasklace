@@ -92,6 +92,8 @@ Off by default, each one turned on per project:
 
 ### Themes
 
+Available from the version that follows 1.0.0.
+
 - A light theme, a dark one, or the same as the system, chosen on each computer and never written in a plan.
 - Custom themes: a small file of 17 colors, checked before use, with a warning when some are too close to read easily ([how to write one](docs/themes.md)).
 
@@ -170,14 +172,14 @@ sudo dnf remove tasklace     # Fedora
 sudo zypper remove tasklace  # openSUSE
 ```
 
-Your projects stay wherever you saved them. What Tasklace keeps for you also stays, in `~/.config/Tasklace`: local copies of your projects, plans joined through a relay and changes kept apart, the list of recent projects, your settings, the links of shared plans and the log of errors. Delete this folder to remove them as well.
+Your projects stay wherever you saved them. What Tasklace keeps for you also stays, in `~/.config/Tasklace`: local copies of your projects, plans joined through a relay and changes kept apart, the list of recent projects, your settings, your custom themes, the links of shared plans and the log of errors. Delete this folder to remove them as well.
 
 ### Windows
 
 - **Installed version**: remove Tasklace in **Settings**, **Apps**, **Installed apps** (**Apps & features** on Windows 10). The uninstaller also stops Tasklace from opening `.tasklace` files and links, unless another copy opens them.
 - **Portable version**: open **Tasklace settings**, from the Tasklace menu at the end of the toolbar or at the foot of the welcome screen, turn off **Open Tasklace files and links with this copy**, then delete the executable.
 
-Your projects stay wherever you saved them. What Tasklace keeps for you also stays, in `%APPDATA%\Tasklace`: local copies of your projects, plans joined through a relay and changes kept apart, the list of recent projects, your settings, the links of shared plans and the log of errors. Delete this folder to remove them as well; to open it, type `%APPDATA%\Tasklace` in the address bar of the File Explorer.
+Your projects stay wherever you saved them. What Tasklace keeps for you also stays, in `%APPDATA%\Tasklace`: local copies of your projects, plans joined through a relay and changes kept apart, the list of recent projects, your settings, your custom themes, the links of shared plans and the log of errors. Delete this folder to remove them as well; to open it, type `%APPDATA%\Tasklace` in the address bar of the File Explorer.
 
 If a portable copy was deleted while it still opened `.tasklace` files, Windows offers to choose another program for them; to remove what it set up, run in PowerShell:
 
@@ -275,9 +277,10 @@ src/core/            pure logic, independent of any user interface
   shared/            shared Yjs document, merge repairs and fractional ordering
   tags/              tag colors, patterns and person or team conflicts
   testing/           test helpers and random data generators
+  theme/             themes, their files and the contrast of their colors
   validation/        validation of untrusted project data
 src/main/            Electron main process: window, security, files, file worker, PDF printing, host server, discovery,
-                     relay connection and links kept in the system vault
+                     relay connection and links kept in the system vault, themes folder
 src/preload/         minimal typed bridge between the page and the main process
 src/renderer/        Svelte user interface: theme, messages, schedule worker, components, printed pages
 relay/               relay server (Node.js and ws), its Dockerfile and Docker Compose file with Caddy

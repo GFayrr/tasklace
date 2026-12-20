@@ -1,26 +1,4 @@
-export interface Theme {
-  readonly background: string;
-  readonly surface: string;
-  readonly panel: string;
-  readonly border: string;
-  readonly text: string;
-  readonly textSecondary: string;
-  readonly action: string;
-  readonly actionHover: string;
-  readonly actionText: string;
-  readonly selection: string;
-  readonly focus: string;
-  readonly success: string;
-  readonly warning: string;
-  readonly error: string;
-  readonly bar: string;
-  readonly nonWorking: string;
-  readonly gridLine: string;
-}
-
-export type ThemeColor = keyof Theme;
-
-export const THEME_COLORS: readonly ThemeColor[] = [
+export const THEME_COLORS = [
   'background',
   'surface',
   'panel',
@@ -38,4 +16,8 @@ export const THEME_COLORS: readonly ThemeColor[] = [
   'bar',
   'nonWorking',
   'gridLine',
-];
+] as const;
+
+export type ThemeColor = (typeof THEME_COLORS)[number];
+
+export type Theme = Readonly<Record<ThemeColor, string>>;

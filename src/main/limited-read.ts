@@ -1,3 +1,4 @@
+import { constants } from 'node:fs';
 import { open, type FileHandle } from 'node:fs/promises';
 import { UNITS_PER_MEBI } from '../core/limits';
 import { failure, success, type Result } from '../core/result';
@@ -5,15 +6,16 @@ import type { FileFailure } from '../preload/bridge-contract';
 import { isSystemError } from './stored-files';
 
 const READ_CHUNK_BYTES = 16 * UNITS_PER_MEBI;
+const READ_WITHOUT_WAITING = constants.O_RDONLY | constants.O_NONBLOCK;
 
-/** Reads the bytes of a regular file through a single handle, checking its size on that same handle and reading at most one byte past the limit, so that a file growing or replaced meanwhile, or a device, can never be read without bound. */
+/** Reads the bytes of a regular file through a single handle, checking its size on that same handle and reading at most one byte past the limit, so that a file growing or replaced meanwhile, a device or a pipe is never read without bound or waited for. */
 export async function readBytes(
   path: string,
   limit: number,
 ): Promise<Result<Uint8Array, FileFailure>> {
   let handle: FileHandle | null = null;
   try {
-    handle = await open(path, 'r');
+    handle = await open(path, READ_WITHOUT_WAITING);
     const details = await handle.stat();
     if (!details.isFile()) {
       console.error(`${path} is not a regular file, so it cannot be read.`);

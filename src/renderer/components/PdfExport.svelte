@@ -237,7 +237,7 @@
       previewFailed = true;
       return;
     }
-    paintPrintPage(context, page, size, scale * density, patternFor);
+    paintPrintPage(context, page, size, scale * density, (pattern) => patternFor(pattern, 'dark'));
   }
 
   /** Returns the label of a column that can be printed beside the names. */

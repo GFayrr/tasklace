@@ -84,6 +84,8 @@ const APPEARANCE = {
   refusedThemes: [],
   unreadThemes: 0,
   lostTheme: null,
+  isFolderUnread: false,
+  isChoiceUnread: false,
 };
 
 describe('the bridge exposed to the page', () => {

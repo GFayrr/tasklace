@@ -6,6 +6,8 @@ import { GRAPHITE } from './graphite';
 import { THEME_COLORS } from './theme';
 import { isThemeFileName, readThemeFile, requireThemeFileName } from './theme-file';
 
+const DEEP = 9_000;
+
 /** Gives the colors of Graphite without one of them. */
 function without(color: string): object {
   return Object.fromEntries(Object.entries(GRAPHITE).filter(([key]) => key !== color));
@@ -15,19 +17,18 @@ describe('readThemeFile', () => {
   it('reads a theme with its name, the spaces around it left out', () => {
     expect(readThemeFile(themeText('  Harbour '))).toEqual({
       ok: true,
-      name: 'Harbour',
-      colors: GRAPHITE,
+      value: { name: 'Harbour', colors: GRAPHITE },
     });
   });
 
   it('accepts a theme whose colors are too close, the contrast being told apart', () => {
     expect(readThemeFile(themeText('Pastel', PASTEL_COLORS)).ok).toBe(true);
-    expect(findContrastIssues(PASTEL_COLORS).length).toBeGreaterThanOrEqual(3);
+    expect(findContrastIssues(PASTEL_COLORS)).toHaveLength(6);
   });
 
   it.each([
-    ['', 'NOT_A_THEME'],
-    ['{broken', 'NOT_A_THEME'],
+    ['', 'NOT_JSON'],
+    ['{broken', 'NOT_JSON'],
     ['null', 'NOT_A_THEME'],
     ['[]', 'NOT_A_THEME'],
     ['"tasklace-theme"', 'NOT_A_THEME'],
@@ -44,7 +45,7 @@ describe('readThemeFile', () => {
     [themeText('A', null), 'MISSING_COLORS'],
     [themeText('A', []), 'MISSING_COLORS'],
   ])('refuses %s as %s', (text, code) => {
-    expect(readThemeFile(text)).toEqual({ ok: false, issue: { code } });
+    expect(readThemeFile(text)).toEqual({ ok: false, error: { code } });
   });
 
   it('accepts a name of 50 characters', () => {
@@ -53,7 +54,7 @@ describe('readThemeFile', () => {
 
   it('names the first unknown key, shortened when it is long, inherited names included', () => {
     /** Describes the refusal of a file for an unknown key. */
-    const unknown = (key: string) => ({ ok: false, issue: { code: 'UNKNOWN_KEY', key } });
+    const unknown = (key: string) => ({ ok: false, error: { code: 'UNKNOWN_KEY', key } });
     expect(readThemeFile(themeText('A', GRAPHITE, { shadow: 1 }))).toEqual(unknown('shadow'));
     expect(readThemeFile(themeText('A', { ...GRAPHITE, font: 'Arial' }))).toEqual(unknown('font'));
     expect(readThemeFile(themeText('A', GRAPHITE, { ['k'.repeat(32)]: 1 }))).toEqual(
@@ -69,7 +70,7 @@ describe('readThemeFile', () => {
   it.each(THEME_COLORS)('requires the color %s', (color) => {
     expect(readThemeFile(themeText('A', without(color)))).toEqual({
       ok: false,
-      issue: { code: 'MISSING_COLOR', color },
+      error: { code: 'MISSING_COLOR', color },
     });
   });
 
@@ -82,10 +83,24 @@ describe('readThemeFile', () => {
     ['url(https://example.com/a.png?long)', 'url(https://example.com/a.png?lo…'],
     [12, '12'],
     [null, 'null'],
+    [['#123456'], '[…]'],
+    [{ red: 1 }, '{…}'],
   ])('refuses the color %j', (value, written) => {
     expect(readThemeFile(themeText('A', { ...GRAPHITE, warning: value }))).toEqual({
       ok: false,
-      issue: { code: 'INVALID_COLOR', color: 'warning', written },
+      error: { code: 'INVALID_COLOR', color: 'warning', written },
+    });
+  });
+
+  it.each([
+    ['[', ']', '[…]'],
+    ['{"a":', '}', '{…}'],
+  ])('refuses a color nested as deep as a file can hold with %s', (open, close, written) => {
+    const deep = `${open.repeat(DEEP)}1${close.repeat(DEEP)}`;
+    const text = themeText('A', { ...GRAPHITE, background: 'deep' }).replace('"deep"', deep);
+    expect(readThemeFile(text)).toEqual({
+      ok: false,
+      error: { code: 'INVALID_COLOR', color: 'background', written },
     });
   });
 

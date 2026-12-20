@@ -14,7 +14,9 @@ const APPEARANCE = {
     { fileName: 'd', issue: { code: 'INVALID_COLOR', color: 'bar', written: 'red' } },
   ],
   unreadThemes: 2,
-  lostTheme: 'lost.tasklace-theme',
+  lostTheme: { file: 'lost.tasklace-theme', isChoiceKept: true },
+  isFolderUnread: false,
+  isChoiceUnread: true,
 };
 
 describe('isAppearance', () => {
@@ -44,7 +46,13 @@ describe('isAppearance', () => {
     ],
     [{ unreadThemes: -1 }],
     [{ unreadThemes: 1.5 }],
-    [{ lostTheme: 'lost' }],
+    [{ lostTheme: 'lost.tasklace-theme' }],
+    [{ lostTheme: { file: 'lost', isChoiceKept: true } }],
+    [{ lostTheme: { file: 'lost.tasklace-theme' } }],
+    [{ isFolderUnread: undefined }],
+    [{ isChoiceUnread: 1 }],
+    [{ refusedThemes: [{ fileName: 'a', issue: { code: 'constructor' } }] }],
+    [{ refusedThemes: [{ fileName: 'a', issue: {} }] }],
     [{ lostTheme: undefined }],
   ])('refuses an appearance with %j', (changes) => {
     expect(isAppearance({ ...APPEARANCE, ...changes })).toBe(false);
@@ -59,15 +67,17 @@ describe('isThemeAddition', () => {
   it('accepts a theme added and a file refused, and nothing else', () => {
     const added = { kind: 'added', file: HARBOUR.fileName, appearance: APPEARANCE };
     const refused = { kind: 'refused', refused: APPEARANCE.refusedThemes[0] };
-    expect([added, refused].map(isThemeAddition)).toEqual([true, true]);
+    const unchosen = { kind: 'unchosen', appearance: APPEARANCE };
+    expect([added, refused, unchosen].map(isThemeAddition)).toEqual([true, true, true]);
     expect(
       [
         { ...added, file: 'a' },
         { ...added, appearance: null },
         { ...refused, refused: null },
+        { ...unchosen, appearance: null },
         { ...added, kind: 'other' },
         null,
       ].map(isThemeAddition),
-    ).toEqual(Array(5).fill(false));
+    ).toEqual(Array(6).fill(false));
   });
 });

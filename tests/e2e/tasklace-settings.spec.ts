@@ -3,9 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { customTheme, PASTEL_COLORS, themeText } from '../../src/core/testing/custom-themes';
+import { GRAPHITE } from '../../src/core/theme/graphite';
 import { closeDiscarding, expectStarted, launchApplication } from './application';
 import { answerDialogs } from './dialogs';
 import { picture } from './pictures';
+
+const NIGHT = { ...GRAPHITE, background: '#101220' };
 
 let userData: string;
 let application: ElectronApplication;
@@ -117,7 +120,7 @@ async function shownTheme(): Promise<readonly [string, string, string]> {
   return [background, scheme, source];
 }
 
-test('shows the dark theme at once once chosen, the window included, and keeps it across a restart', async () => {
+test('shows the dark theme as soon as it is chosen, the window included, and keeps it across a restart', async () => {
   expect(await shownTheme()).toEqual(['rgb(247, 246, 243)', 'light', 'light']);
   await page.getByRole('button', { name: 'Tasklace settings' }).click();
   const settings = page.getByRole('dialog', { name: 'Tasklace settings' });
@@ -144,11 +147,19 @@ test('shows the dark theme at once once chosen, the window included, and keeps i
     .getByRole('radio', { name: /Same as the system/ })
     .check();
   await expect.poll(async () => (await shownTheme())[2]).toBe('system');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect
+    .poll(async () => (await shownTheme()).slice(0, 2))
+    .toEqual(['rgb(27, 26, 24)', 'dark']);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect
+    .poll(async () => (await shownTheme()).slice(0, 2))
+    .toEqual(['rgb(247, 246, 243)', 'light']);
 });
 
 test('adds a custom theme, warns when its colors are too close, keeps it across a restart and gives way once its file is gone', async () => {
   const given = join(userData, 'pastel.tasklace-theme');
-  const harbour = customTheme('harbour.tasklace-theme', 'Harbour');
+  const harbour = customTheme('harbour.tasklace-theme', 'Harbour', NIGHT);
   const themesFolder = join(userData, 'themes');
   await writeFile(given, themeText('Pastel', PASTEL_COLORS));
   await page.getByRole('button', { name: 'Tasklace settings' }).click();
@@ -166,26 +177,49 @@ test('adds a custom theme, warns when its colors are too close, keeps it across 
   await writeFile(given, 'not a theme');
   await settings.getByRole('button', { name: 'Add a theme…' }).click();
   await expect(settings.getByRole('alert')).toHaveText(
-    '“pastel.tasklace-theme” cannot be used. It is not a Tasklace theme.',
+    '“pastel.tasklace-theme” cannot be used. It is not valid JSON. Look for a missing or extra comma or quotation mark.',
   );
   expect(await readdir(themesFolder)).toEqual(['pastel.tasklace-theme']);
 
-  await writeFile(join(themesFolder, harbour.fileName), themeText(harbour.name));
+  await writeFile(join(themesFolder, harbour.fileName), themeText(harbour.name, NIGHT));
   await settings.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'Tasklace settings' }).click();
   await settings.getByRole('radio', { name: /Harbour/ }).check();
-  await expect.poll(shownTheme).toEqual(['rgb(27, 26, 24)', 'dark', 'dark']);
+  await expect.poll(shownTheme).toEqual(['rgb(16, 18, 32)', 'dark', 'dark']);
   await picture(page, 'theme-cards');
+  await settings.getByRole('radio', { name: /Pastel/ }).check();
+  const hardToRead = page.getByRole('dialog', { name: '“Pastel” is hard to read' });
+  await expect(hardToRead).toBeVisible();
+  await hardToRead.getByRole('button', { name: 'Keep this theme' }).click();
+  await expect(hardToRead).toBeHidden();
+  await picture(page, 'theme-hard-to-read');
+  await settings.getByRole('radio', { name: /Harbour/ }).check();
+  await expect.poll(shownTheme).toEqual(['rgb(16, 18, 32)', 'dark', 'dark']);
   await settings.getByRole('button', { name: 'Done' }).click();
   await closeDiscarding(application, page);
   await launch();
-  expect(await shownTheme()).toEqual(['rgb(27, 26, 24)', 'dark', 'dark']);
+  expect(await shownTheme()).toEqual(['rgb(16, 18, 32)', 'dark', 'dark']);
+  expect(
+    await application.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().map((window) => window.getBackgroundColor()),
+    ),
+  ).toEqual([NIGHT.background]);
+
+  await closeDiscarding(application, page);
+  await writeFile(join(themesFolder, harbour.fileName), '{');
+  await launch();
+  expect(await shownTheme()).toEqual(['rgb(247, 246, 243)', 'light', 'light']);
+  await expect(page.getByText(/cannot be used for now.*Your choice is kept\./)).toBeVisible();
+  await closeDiscarding(application, page);
+  await writeFile(join(themesFolder, harbour.fileName), themeText(harbour.name, NIGHT));
+  await launch();
+  expect(await shownTheme()).toEqual(['rgb(16, 18, 32)', 'dark', 'dark']);
 
   await closeDiscarding(application, page);
   await rm(join(themesFolder, harbour.fileName));
   await launch();
   expect(await shownTheme()).toEqual(['rgb(247, 246, 243)', 'light', 'light']);
-  await expect(page.getByText(/“harbour\.tasklace-theme” can no longer be used/)).toBeVisible();
+  await expect(page.getByText(/“harbour\.tasklace-theme” of your theme is gone/)).toBeVisible();
 });
 
 test('removes a custom theme to the trash of the system and opens the themes folder', async () => {
@@ -209,7 +243,9 @@ test('removes a custom theme to the trash of the system and opens the themes fol
   await writeFile(join(themesFolder, 'harbour.tasklace-theme'), themeText('Harbour'));
   await settings.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'Tasklace settings' }).click();
-  await settings.getByRole('button', { name: 'Remove the theme “Harbour”' }).click();
+  await settings
+    .getByRole('button', { name: 'Remove the theme “Harbour” of harbour.tasklace-theme' })
+    .click();
   await expect
     .poll(() => application.evaluate(() => Reflect.get(globalThis, 'askedOfSystem') as unknown))
     .toEqual([

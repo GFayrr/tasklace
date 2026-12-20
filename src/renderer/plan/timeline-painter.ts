@@ -16,7 +16,9 @@ import {
   type ProjectHour,
 } from '../../core/time';
 import { barEdgeOf } from '../theme/bar-edge';
+import { isDarkTheme } from '../../core/theme/contrast';
 import type { Theme } from '../../core/theme/theme';
+import type { PatternInk } from './bar-patterns';
 import type { PlanRow, TaskLookup } from './plan-outline';
 import { paleOn, type TagStyle } from './tag-styles';
 import type { ScaleTicks, ZoomLevel } from './time-scale';
@@ -91,7 +93,7 @@ export interface TimelineScene {
   readonly today: ProjectHour | null;
   readonly showFloatLines: boolean;
   readonly preview: DragPreview | null;
-  readonly patternFor: (pattern: TagPattern) => CanvasPattern | null;
+  readonly patternFor: (pattern: TagPattern, ink: PatternInk) => CanvasPattern | null;
 }
 
 export interface DeadlineMarks {
@@ -118,6 +120,7 @@ interface BarLook {
   readonly edge: string;
   readonly pale: string;
   readonly pattern: CanvasPattern | null;
+  readonly palePattern: CanvasPattern | null;
   readonly top: number;
   readonly outlined: boolean;
 }
@@ -423,14 +426,15 @@ function paintShape(context: TimelineBodyContext, scene: TimelineScene, shape: R
   }
   const color = style?.color ?? scene.theme.bar;
   const pale = paleOn(scene.theme, color);
-  const pattern = style?.pattern == null ? null : scene.patternFor(style.pattern);
+  const edge = barEdgeOf(scene.theme, color);
   const barTop = top + (ROW_HEIGHT - BAR_HEIGHT) / HALF;
   shape.segments.slice(1).forEach((segment, index) => {
     const previous = shape.segments[index];
     const gapStart = previous === undefined ? segment.x : previous.x + previous.width;
-    paintSplitGap(context, color, gapStart, segment.x, top + ROW_HEIGHT / HALF);
+    paintSplitGap(context, edge, gapStart, segment.x, top + ROW_HEIGHT / HALF);
   });
-  const bar = { color, edge: barEdgeOf(scene.theme, color), pale, pattern, top: barTop, outlined };
+  const patterns = patternsOf(scene, style?.pattern ?? null);
+  const bar = { color, edge, pale, ...patterns, top: barTop, outlined };
   for (const segment of shape.segments) {
     const fillEnd = segment.x + segment.filled;
     const pieces = piecesOf(scene, segment.x, segment.x + segment.width);
@@ -452,6 +456,21 @@ function paintShape(context: TimelineBodyContext, scene: TimelineScene, shape: R
     end: segment.x + segment.width,
   }));
   paintFloat(context, scene, taskFloat, blocks, top);
+}
+
+/** Gives the pattern of a tag for the filled part of a bar and for its pale part, whose ground is dark on a dark theme and so takes a light ink. */
+function patternsOf(
+  scene: TimelineScene,
+  pattern: TagPattern | null,
+): Pick<BarLook, 'pattern' | 'palePattern'> {
+  if (pattern === null) {
+    return { pattern: null, palePattern: null };
+  }
+  const filled = scene.patternFor(pattern, 'dark');
+  return {
+    pattern: filled,
+    palePattern: isDarkTheme(scene.theme) ? scene.patternFor(pattern, 'light') : filled,
+  };
 }
 
 /** Underlines each block of a critical task in the action color, or, with float lines shown, draws the total float of a task that can slip as a dash from the end of its last block to a later latest finish, nothing without critical path. */
@@ -516,6 +535,25 @@ function piecesOf(
   return { parts: split.parts.map(toPixels), daysOff: split.daysOff.map(toPixels) };
 }
 
+/** Draws the pattern of a bar over one of its parts, at once when its filled and pale parts share one ink. */
+function paintPatterns(
+  context: TimelineBodyContext,
+  { pattern, palePattern, top }: BarLook,
+  start: number,
+  filledWidth: number,
+  width: number,
+): void {
+  const split = pattern === palePattern ? width : filledWidth;
+  if (pattern !== null && split > 0) {
+    context.fillStyle = pattern;
+    context.fillRect(start, top, split, BAR_HEIGHT);
+  }
+  if (palePattern !== null && split < width) {
+    context.fillStyle = palePattern;
+    context.fillRect(start + split, top, width - split, BAR_HEIGHT);
+  }
+}
+
 /** Draws one worked part of a block: pale ground, progress up to its end, pattern, outline and conflict outline. */
 function paintBarPart(
   context: TimelineBodyContext,
@@ -530,17 +568,10 @@ function paintBarPart(
   context.clip();
   context.fillStyle = bar.pale;
   context.fillRect(part.start, bar.top, width, BAR_HEIGHT);
+  const filledWidth = Math.max(0, Math.min(fillEnd, part.end) - part.start);
   context.fillStyle = bar.color;
-  context.fillRect(
-    part.start,
-    bar.top,
-    Math.max(0, Math.min(fillEnd, part.end) - part.start),
-    BAR_HEIGHT,
-  );
-  if (bar.pattern !== null) {
-    context.fillStyle = bar.pattern;
-    context.fillRect(part.start, bar.top, width, BAR_HEIGHT);
-  }
+  context.fillRect(part.start, bar.top, filledWidth, BAR_HEIGHT);
+  paintPatterns(context, bar, part.start, filledWidth, width);
   context.restore();
   context.strokeStyle = bar.edge;
   context.lineWidth = 1;
@@ -606,7 +637,7 @@ function paintSummary(
   context.fill();
 }
 
-/** Draws a milestone as a diamond centred on its date, with an edge of another color around it when one is given. */
+/** Draws a milestone as a diamond centred on its date, with an edge around it when its edge has another color. */
 function paintMilestone(
   context: TimelineBodyContext,
   color: string,

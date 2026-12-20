@@ -1,4 +1,5 @@
 import { MAX_THEME_FILE_NAME_LENGTH, MAX_THEME_NAME_LENGTH } from '../limits';
+import { failure, success, type Result } from '../result';
 import { readText } from '../validation/value-readers';
 import { createIssueList } from '../validation/validation-issues';
 import { isThemeHexColor } from './contrast';
@@ -19,6 +20,8 @@ export const PLAIN_THEME_ISSUES = [
   'TOO_MANY_THEMES',
   'UNREADABLE',
   'UNSAFE_FILE_NAME',
+  'NOT_UTF8',
+  'NOT_JSON',
   'NOT_A_THEME',
   'NEWER_FORMAT',
   'INVALID_NAME',
@@ -38,9 +41,7 @@ export interface RefusedTheme {
   readonly issue: ThemeFileIssue;
 }
 
-export type ThemeFileReading =
-  | { readonly ok: true; readonly name: string; readonly colors: Theme }
-  | { readonly ok: false; readonly issue: ThemeFileIssue };
+export type ThemeContent = Omit<CustomTheme, 'fileName'>;
 
 export const THEME_FILE_EXTENSION = 'tasklace-theme';
 const THEME_FORMAT = 'tasklace-theme';
@@ -68,41 +69,41 @@ export function requireThemeFileName(value: string): ThemeFileName {
 }
 
 /** Reads the untrusted text of a theme file, which holds its format, its version, its name and its 17 colors and nothing else, or tells the first thing wrong with it. */
-export function readThemeFile(text: string): ThemeFileReading {
-  const data = parsedObject(text);
-  if (data?.['format'] !== THEME_FORMAT) {
-    return refused({ code: 'NOT_A_THEME' });
+export function readThemeFile(text: string): Result<ThemeContent, ThemeFileIssue> {
+  const parsed = parsedJson(text);
+  if (!parsed.ok) {
+    return parsed;
+  }
+  const data = parsed.value;
+  if (!isObject(data) || data['format'] !== THEME_FORMAT) {
+    return failure({ code: 'NOT_A_THEME' });
   }
   const version = data['version'];
   if (typeof version !== 'number' || !Number.isInteger(version) || version < THEME_FORMAT_VERSION) {
-    return refused({ code: 'NOT_A_THEME' });
+    return failure({ code: 'NOT_A_THEME' });
   }
   if (version > THEME_FORMAT_VERSION) {
-    return refused({ code: 'NEWER_FORMAT' });
+    return failure({ code: 'NEWER_FORMAT' });
   }
   const unknownKey = unknownKeyOf(data, THEME_KEYS);
   if (unknownKey !== null) {
-    return refused(unknownKey);
+    return failure(unknownKey);
   }
   const name = themeNameOf(data['name']);
   if (name === null) {
-    return refused({ code: 'INVALID_NAME' });
+    return failure({ code: 'INVALID_NAME' });
   }
   const colors = readThemeColors(data['colors']);
-  return colors.ok ? { ok: true, name, colors: colors.colors } : colors;
+  return colors.ok ? success({ name, colors: colors.value }) : colors;
 }
 
 /** Reads the 17 colors of a theme from an untrusted value, or tells the first thing wrong with them. */
-export function readThemeColors(
-  value: unknown,
-):
-  | { readonly ok: true; readonly colors: Theme }
-  | { readonly ok: false; readonly issue: ThemeFileIssue } {
+export function readThemeColors(value: unknown): Result<Theme, ThemeFileIssue> {
   if (!isObject(value)) {
-    return refused({ code: 'MISSING_COLORS' });
+    return failure({ code: 'MISSING_COLORS' });
   }
   const issue = unknownKeyOf(value, COLOR_KEYS) ?? colorIssueOf(value);
-  return issue === null ? { ok: true, colors: copiedColors(value) } : refused(issue);
+  return issue === null ? success(copiedColors(value)) : failure(issue);
 }
 
 /** Reads the name of a theme without the spaces around it, or returns null for a value that cannot be shown as a name. */
@@ -111,19 +112,13 @@ export function themeNameOf(value: unknown): string | null {
   return name?.trim() ?? null;
 }
 
-/** Wraps what is wrong with a theme as a refused reading. */
-function refused(issue: ThemeFileIssue): { readonly ok: false; readonly issue: ThemeFileIssue } {
-  return { ok: false, issue };
-}
-
-/** Parses a text as a JSON object, giving null for any other text. */
-function parsedObject(text: string): Readonly<Record<string, unknown>> | null {
+/** Parses a text as JSON, telling a text that is not. */
+function parsedJson(text: string): Result<unknown, ThemeFileIssue> {
   try {
-    const data: unknown = JSON.parse(text);
-    return isObject(data) ? data : null;
+    return success<unknown>(JSON.parse(text));
   } catch (error) {
     if (error instanceof SyntaxError) {
-      return null;
+      return failure({ code: 'NOT_JSON' });
     }
     throw error;
   }
@@ -151,7 +146,7 @@ function colorIssueOf(record: Readonly<Record<string, unknown>>): ThemeFileIssue
     }
     const written = record[color];
     if (typeof written !== 'string') {
-      return { code: 'INVALID_COLOR', color, written: quoted(JSON.stringify(written)) };
+      return { code: 'INVALID_COLOR', color, written: describedValue(written) };
     }
     if (!isThemeHexColor(written)) {
       return { code: 'INVALID_COLOR', color, written: quoted(written) };
@@ -160,11 +155,17 @@ function colorIssueOf(record: Readonly<Record<string, unknown>>): ThemeFileIssue
   return null;
 }
 
+/** Describes a value that is not a text in a few words, never writing out a list or an object, which a file can nest deeper than the program can follow. */
+function describedValue(value: unknown): string {
+  if (Array.isArray(value)) {
+    return '[…]';
+  }
+  return isObject(value) ? '{…}' : String(value);
+}
+
 /** Copies the colors of a checked record, and nothing else, into a theme. */
 function copiedColors(record: Readonly<Record<string, unknown>>): Theme {
-  return Object.fromEntries(
-    THEME_COLORS.map((color) => [color, record[color]]),
-  ) as unknown as Theme;
+  return Object.fromEntries(THEME_COLORS.map((color) => [color, record[color]])) as Theme;
 }
 
 /** Shortens a text of an untrusted file so that a message can quote it. */

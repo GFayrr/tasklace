@@ -35,7 +35,9 @@ describe('freePathIn', () => {
       examined.push(path);
       return null;
     };
-    expect(await freePathIn('folder', 'a.tasklace')).toMatch(/[0-9a-f-]{36}\.tasklace$/);
+    expect(await freePathIn('folder', 'a.tasklace')).toMatch(
+      /^folder[\\/][0-9a-f-]{36}\.tasklace$/,
+    );
     expect(examined).toHaveLength(64);
     expect(examined.at(-1)).toBe(join('folder', 'a 64.tasklace'));
   });

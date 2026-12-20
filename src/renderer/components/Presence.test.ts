@@ -1,5 +1,13 @@
 import { testShownLink } from '../../core/testing/secrets';
 import { testDigest, testJoinCode } from '../../core/testing/secrets';
+import { GRAPHITE } from '../../core/theme/graphite';
+import { SAND_GRAPHITE } from '../../core/theme/sand-graphite';
+import type { Theme } from '../../core/theme/theme';
+import { valueAt } from '../../core/table-value';
+import { paleColor } from '../plan/tag-styles';
+import { callsOf } from '../plan/testing/recording-canvas';
+import { personPaletteOf } from '../theme/person-colors';
+import { drawFrames, resize } from './testing/timeline-environment';
 import { describe, expect, it } from 'vitest';
 import { encodeMessage } from '../../core/collaboration/messages';
 import { requireParticipantId, type Participant } from '../../core/collaboration/participants';
@@ -126,6 +134,29 @@ describe('where the others are', () => {
     expect(single(root, '.presence-mark').style.backgroundColor).toBe(
       single(root, '.presence').style.backgroundColor,
     );
+  });
+
+  it('draws the plan again in the colors of the theme chosen, the bands of other people included', async () => {
+    const { app, root } = await renderHosting(1);
+    resize(single(root, '.timeline .scroller'), 800, 300);
+    /** Lists the colors of the rectangles the timeline fills. */
+    const fillsDrawn = () =>
+      callsOf(drawFrames(), 'fillRect').map((call) => String(call.fillStyle).toUpperCase());
+    /** Gives the color of the band of the person selected on a theme. */
+    const bandOn = (theme: Theme) =>
+      paleColor(valueAt(personPaletteOf(theme).colors, 1), 0.92, theme.surface).toUpperCase();
+    const light = fillsDrawn();
+    expect([light.includes(bandOn(SAND_GRAPHITE)), light.includes(bandOn(GRAPHITE))]).toEqual([
+      true,
+      false,
+    ]);
+    await app.appearance.choose({ kind: 'official', theme: 'graphite' });
+    update();
+    const dark = fillsDrawn();
+    expect([dark.includes(bandOn(SAND_GRAPHITE)), dark.includes(bandOn(GRAPHITE))]).toEqual([
+      false,
+      true,
+    ]);
   });
 
   it('shows the people in the chip and the status bar, a few faces and how many more', async () => {

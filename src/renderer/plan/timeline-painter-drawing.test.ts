@@ -1,3 +1,8 @@
+import type { Theme } from '../../core/theme/theme';
+import type { TagPattern } from '../../core/tags/tag-appearance';
+import type { PatternInk } from './bar-patterns';
+import { TAG_PALETTE } from '../../core/tags/tag-palette';
+import { contrastRatio } from '../../core/theme/contrast';
 import { describe, expect, it } from 'vitest';
 import type { Project, TaskId } from '../../core/model/project';
 import { at, compileOrThrow } from '../../core/testing/civil-time';
@@ -38,6 +43,8 @@ import {
 } from './timeline-painter';
 
 const THEME = SAND_GRAPHITE;
+const MIN_PATTERN_CONTRAST = 1.9;
+const LIGHT_STRIPES = { kind: 'light stripes' } as unknown as CanvasPattern;
 const STRIPES = { kind: 'stripes' } as unknown as CanvasPattern;
 const DESIGN = {
   id: testId('design'),
@@ -232,6 +239,77 @@ describe('paintTimelineBody', () => {
     ]);
     const row = taskShapeOf(testId('c')).row * ROW_HEIGHT;
     expect(filledAt(calls, row, paleColor('#3084E5', 0.92, GRAPHITE.surface))).toBe(true);
+  });
+
+  it('draws a pattern in a light ink on the pale part of a bar on a dark theme, and in the dark ink on its filled part', () => {
+    const shape = taskShapeOf(testId('b'));
+    const barTop = shape.row * ROW_HEIGHT + (ROW_HEIGHT - BAR_HEIGHT) / 2;
+    /** Lists the patterns filled over the bar, with the start and the width of each. */
+    const patternsDrawn = (theme: Theme, progressPercent: number): unknown[] => {
+      const tasks = PLAN.tasks.map((task) =>
+        task.id === testId('b') && task.kind === 'task' ? { ...task, progressPercent } : task,
+      );
+      const { rows } = buildPlanOutline(tasks, new Set());
+      /** Gives a pattern of the ink asked for. */
+      const patternFor = (_pattern: TagPattern, ink: PatternInk) =>
+        ink === 'light' ? LIGHT_STRIPES : STRIPES;
+      return callsOf(paintBody({ theme, rows, patternFor }), 'fillRect')
+        .filter((call) => call.args[1] === barTop)
+        .filter((call) => [STRIPES, LIGHT_STRIPES].includes(call.fillStyle as CanvasPattern))
+        .map((call) => [call.fillStyle, call.args[0], call.args[2]]);
+    };
+    const [first, second] = shape.segments.map(({ x, width }) => ({ x, width }));
+    if (first === undefined || second === undefined) {
+      throw new Error('The task has two blocks.');
+    }
+    const half = (first.width + second.width) / 2;
+    expect(patternsDrawn(THEME, 50)).toEqual([
+      [STRIPES, first.x, first.width],
+      [STRIPES, second.x, second.width],
+    ]);
+    expect(patternsDrawn(GRAPHITE, 0)).toEqual([
+      [LIGHT_STRIPES, first.x, first.width],
+      [LIGHT_STRIPES, second.x, second.width],
+    ]);
+    expect(patternsDrawn(GRAPHITE, 100)).toEqual([
+      [STRIPES, first.x, first.width],
+      [STRIPES, second.x, second.width],
+    ]);
+    expect(half).toBe(first.width);
+    expect(patternsDrawn(GRAPHITE, 50)).toEqual([
+      [STRIPES, first.x, first.width],
+      [LIGHT_STRIPES, second.x, second.width],
+    ]);
+    expect(patternsDrawn(GRAPHITE, 25)).toEqual([
+      [STRIPES, first.x, first.width / 2],
+      [LIGHT_STRIPES, first.x + first.width / 2, first.width / 2],
+      [LIGHT_STRIPES, second.x, second.width],
+    ]);
+  });
+
+  it.each([
+    ['Sand & Graphite', THEME, '#000000'],
+    ['Graphite', GRAPHITE, '#FFFFFF'],
+  ])(
+    'keeps the patterns seen on the pale part of every color of tags on %s',
+    (_name, theme, ink) => {
+      const faint = TAG_PALETTE.filter((color) => {
+        const ground = paleColor(color, 0.55, theme.surface);
+        return contrastRatio(paleColor(ink, 0.65, ground), ground) < MIN_PATTERN_CONTRAST;
+      });
+      expect(faint).toEqual([]);
+    },
+  );
+
+  it('draws the pause of a split task in the edge of its bar, seen on a dark theme too', () => {
+    /** Lists the colors of the dotted lines of the pauses. */
+    const pauses = (theme: Theme): unknown[] =>
+      callsOf(paintBody({ theme }), 'stroke')
+        .filter((call) => call.lineWidth === 1.5)
+        .map((call) => call.strokeStyle);
+    expect(pauses(THEME)).toContain(NEAR.color);
+    expect(pauses(GRAPHITE)).toContain(GRAPHITE.textSecondary);
+    expect(pauses(GRAPHITE)).not.toContain(NEAR.color);
   });
 
   it('edges the bars and milestones too dark for a dark theme in its secondary text color, and gives them their own edge on a light one', () => {

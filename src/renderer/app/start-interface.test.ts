@@ -95,19 +95,32 @@ describe('startInterface', () => {
     ]);
   });
 
-  it('tells the user, until they dismiss it, that the theme chosen can no longer be used', async () => {
+  it('tells the user, until they dismiss it, that the file of the theme chosen is gone', async () => {
     const { app } = await started(({ control: { appearance } }) => {
       appearance.shown = {
         ...appearance.shown,
-        lostTheme: requireThemeFileName('harbour.tasklace-theme'),
+        lostTheme: {
+          file: requireThemeFileName('harbour.tasklace-theme'),
+          isChoiceKept: false,
+        },
       };
     });
     expect(app.notices.map(({ kind, text, lasting }) => [kind, text, lasting])).toEqual([
       [
         'warning',
-        'The theme in “harbour.tasklace-theme” can no longer be used, so Tasklace shows Sand & Graphite again.',
+        'The file “harbour.tasklace-theme” of your theme is gone, so Tasklace shows Sand & Graphite again.',
         true,
       ],
+    ]);
+  });
+
+  it('tells the user that the theme chosen could not be read, and starts all the same', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { app } = await started(({ control: { appearance } }) => {
+      appearance.failure = { code: 'READ_FAILED' };
+    });
+    expect(app.notices.map(({ kind, text, lasting }) => [kind, text, lasting])).toEqual([
+      ['warning', 'The theme chosen on this computer could not be read for now.', true],
     ]);
   });
 

@@ -47,7 +47,7 @@ describe('AppearanceState', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { appearance, control } = appearanceOf(true);
     control.appearance.failure = { code: 'READ_FAILED' };
-    expect(await appearance.load()).toBeNull();
+    expect(await appearance.load()).toBe(false);
     expect(appearance.theme).toBe(SAND_GRAPHITE);
     expect(warn.mock.calls).toEqual([
       ['The theme chosen on this computer could not be read:', 'READ_FAILED'],
@@ -68,17 +68,21 @@ describe('AppearanceState', () => {
   it('shows a theme chosen once this computer kept it, and keeps the theme shown when it could not', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { appearance, control } = appearanceOf();
-    expect(await appearance.choose({ kind: 'official', theme: 'graphite' })).toBe(true);
+    expect(await appearance.choose({ kind: 'official', theme: 'graphite' })).toBe('kept');
     expect(appearance.theme).toBe(GRAPHITE);
     control.appearance.failure = { code: 'WRITE_FAILED' };
-    expect(await appearance.choose({ kind: 'official', theme: 'sand-graphite' })).toBe(false);
+    expect(await appearance.choose({ kind: 'official', theme: 'sand-graphite' })).toBe('failed');
     expect(appearance.theme).toBe(GRAPHITE);
+    control.appearance.failure = { code: 'READ_FAILED' };
+    expect(await appearance.choose({ kind: 'system' })).toBe('unusable');
     expect(control.appearance.requests).toEqual([
       ['setThemeChoice', { kind: 'official', theme: 'graphite' }],
       ['setThemeChoice', { kind: 'official', theme: 'sand-graphite' }],
+      ['setThemeChoice', { kind: 'system' }],
     ]);
     expect(warn.mock.calls).toEqual([
       ['The theme could not be kept on this computer:', 'WRITE_FAILED'],
+      ['The theme could not be kept on this computer:', 'READ_FAILED'],
     ]);
   });
 
@@ -112,9 +116,13 @@ describe('custom themes', () => {
       customThemes: [harbour, pastel],
       refusedThemes,
       unreadThemes: 2,
-      lostTheme: harbour.fileName,
+      lostTheme: { file: harbour.fileName, isChoiceKept: true },
+      isFolderUnread: true,
+      isChoiceUnread: true,
     };
-    expect(await appearance.load()).toBe(harbour.fileName);
+    expect(await appearance.load()).toBe(true);
+    expect(appearance.lostTheme).toEqual({ file: harbour.fileName, isChoiceKept: true });
+    expect([appearance.isFolderUnread, appearance.isChoiceUnread]).toEqual([true, true]);
     expect(appearance.customThemes).toEqual([harbour, pastel]);
     expect(appearance.refusedThemes).toBe(refusedThemes);
     expect(appearance.unreadThemes).toBe(2);
@@ -145,6 +153,29 @@ describe('custom themes', () => {
       previous,
     });
     expect(appearance.theme).toBe(PASTEL_COLORS);
+  });
+
+  it('lead back to Sand & Graphite when the one chosen could not be shown', async () => {
+    const { appearance, control } = appearanceOf();
+    const choice = { kind: 'custom', file: harbour.fileName } as const;
+    const lostTheme = { file: harbour.fileName, isChoiceKept: true };
+    control.appearance.shown = { ...control.appearance.shown, choice, lostTheme };
+    await appearance.load();
+    expect([appearance.choice, appearance.theme]).toEqual([choice, SAND_GRAPHITE]);
+    expect(appearance.choiceShown).toEqual({ kind: 'official', theme: 'sand-graphite' });
+  });
+
+  it('are in the list even when one added could not be chosen', async () => {
+    const { appearance, control } = appearanceOf();
+    control.appearance.addResult = {
+      ok: true,
+      value: {
+        kind: 'unchosen',
+        appearance: { ...control.appearance.shown, customThemes: [pastel] },
+      },
+    };
+    expect(await appearance.add()).toEqual({ kind: 'unchosen' });
+    expect([appearance.customThemes, appearance.theme]).toEqual([[pastel], SAND_GRAPHITE]);
   });
 
   it('are not added when the user cancels, the file is refused or this computer fails', async () => {
